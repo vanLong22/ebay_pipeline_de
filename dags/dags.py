@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from airflow import DAG 
 from airflow.operators.python import PythonOperator
 from airflow.operators.bash import BashOperator
-from airflow.providers.snowflake.operators.snowflake import SnowflakeOperator
+from airflow.providers.snowflake.hooks.snowflake import SnowflakeHook
 import sys
 import os
 import logging
@@ -38,13 +38,142 @@ def run_ebay_pipeline(**kwargs):
         
         raw_data = scrape_all_ebay_categories()
         if not raw_data:
-            logger.warning("Cảnh báo: Không thu thập được bản ghi nào từ API eBay trong kỳ chạy này.")
+            raise RuntimeError(
+                "Không thu thập được dữ liệu; dừng để tránh load lại file S3 cũ của ngày này."
+            )
             
-        upload_parquet_partitioned_to_s3(raw_data, target_date=execution_date_obj)
+        source_file = upload_parquet_partitioned_to_s3(
+            raw_data,
+            target_date=execution_date_obj
+        )
         logger.info("Hoàn thành xuất sắc nhiệm vụ cào dữ liệu và đồng bộ S3.")
-    except Exception as e:
-        logger.error(f"❌ Lỗi nghiêm trọng xảy ra trong Task Python cào dữ liệu: {e}")
-        raise e
+        return source_file
+    except Exception:
+        logger.exception("Lỗi nghiêm trọng xảy ra trong Task Python cào dữ liệu.")
+        raise
+
+
+def load_bronze_and_audit(**kwargs):
+    task_instance = kwargs["ti"]
+    run_id = kwargs["run_id"]
+    source_file = task_instance.xcom_pull(
+        task_ids="scrape_and_push_to_s3_bronze",
+        key="return_value",
+    )
+    if not source_file:
+        raise RuntimeError("Không tìm thấy source_file từ task ingestion.")
+
+    escaped_source_file = source_file.replace("'", "''")
+    connection = SnowflakeHook(snowflake_conn_id="snowflake_default").get_conn()
+    cursor = connection.cursor()
+    rows_loaded = 0
+    transaction_started = False
+
+    try:
+        cursor.execute("""
+            CREATE OR REPLACE TEMPORARY TABLE EBAY_DB.BRONZE.TMP_EBAY_LOAD (
+                RAW_DATA VARIANT,
+                SOURCE_FILE VARCHAR
+            )
+        """)
+        cursor.execute(f"""
+            COPY INTO EBAY_DB.BRONZE.TMP_EBAY_LOAD (RAW_DATA, SOURCE_FILE)
+            FROM (
+                SELECT $1, METADATA$FILENAME
+                FROM @EBAY_DB.BRONZE.EBAY_S3_STAGE/
+            )
+            FILES = ('{escaped_source_file}')
+            FILE_FORMAT = (
+                FORMAT_NAME = EBAY_DB.BRONZE.EBAY_RAW_PARQUET_FORMAT
+            )
+            FORCE = TRUE
+            ON_ERROR = 'ABORT_STATEMENT'
+        """)
+        cursor.execute(
+            "SELECT COUNT(*) FROM EBAY_DB.BRONZE.TMP_EBAY_LOAD"
+        )
+        rows_loaded = cursor.fetchone()[0]
+
+        connection.autocommit(False)
+        cursor.execute("BEGIN")
+        transaction_started = True
+        cursor.execute(
+            "DELETE FROM EBAY_DB.BRONZE.RAW_EBAY_LISTINGS WHERE SOURCE_FILE = %s",
+            (source_file,),
+        )
+        cursor.execute("""
+            INSERT INTO EBAY_DB.BRONZE.RAW_EBAY_LISTINGS
+                (RAW_DATA, SRC_FILE_NAME, RUN_ID, SOURCE_FILE, LOADED_AT, LOAD_TIMESTAMP)
+            SELECT
+                RAW_DATA,
+                SOURCE_FILE,
+                %s,
+                SOURCE_FILE,
+                CURRENT_TIMESTAMP()::TIMESTAMP_NTZ,
+                CURRENT_TIMESTAMP()::TIMESTAMP_NTZ
+            FROM EBAY_DB.BRONZE.TMP_EBAY_LOAD
+        """, (run_id,))
+        cursor.execute("""
+            MERGE INTO EBAY_DB.OPS.LOAD_AUDIT AS target
+            USING (
+                SELECT
+                    %s AS RUN_ID,
+                    %s AS SOURCE_FILE,
+                    %s AS ROWS_LOADED,
+                    'SUCCESS' AS STATUS,
+                    CURRENT_TIMESTAMP()::TIMESTAMP_NTZ AS LOADED_AT
+            ) AS source
+            ON target.RUN_ID = source.RUN_ID
+               AND target.SOURCE_FILE = source.SOURCE_FILE
+            WHEN MATCHED THEN UPDATE SET
+                ROWS_LOADED = source.ROWS_LOADED,
+                STATUS = source.STATUS,
+                LOADED_AT = source.LOADED_AT
+            WHEN NOT MATCHED THEN INSERT
+                (RUN_ID, SOURCE_FILE, ROWS_LOADED, STATUS, LOADED_AT)
+            VALUES
+                (source.RUN_ID, source.SOURCE_FILE, source.ROWS_LOADED,
+                 source.STATUS, source.LOADED_AT)
+        """, (run_id, source_file, rows_loaded))
+        connection.commit()
+        transaction_started = False
+        logger.info(
+            "Bronze load completed: run_id=%s source_file=%s rows_loaded=%s",
+            run_id,
+            source_file,
+            rows_loaded,
+        )
+        return rows_loaded
+    except Exception:
+        if transaction_started:
+            connection.rollback()
+        cursor.execute("""
+            MERGE INTO EBAY_DB.OPS.LOAD_AUDIT AS target
+            USING (
+                SELECT
+                    %s AS RUN_ID,
+                    %s AS SOURCE_FILE,
+                    %s AS ROWS_LOADED,
+                    'FAILED' AS STATUS,
+                    CURRENT_TIMESTAMP()::TIMESTAMP_NTZ AS LOADED_AT
+            ) AS source
+            ON target.RUN_ID = source.RUN_ID
+               AND target.SOURCE_FILE = source.SOURCE_FILE
+            WHEN MATCHED THEN UPDATE SET
+                ROWS_LOADED = source.ROWS_LOADED,
+                STATUS = source.STATUS,
+                LOADED_AT = source.LOADED_AT
+            WHEN NOT MATCHED THEN INSERT
+                (RUN_ID, SOURCE_FILE, ROWS_LOADED, STATUS, LOADED_AT)
+            VALUES
+                (source.RUN_ID, source.SOURCE_FILE, source.ROWS_LOADED,
+                 source.STATUS, source.LOADED_AT)
+        """, (run_id, source_file, rows_loaded))
+        connection.commit()
+        raise
+    finally:
+        cursor.close()
+        connection.close()
 
 
 with DAG(
@@ -63,24 +192,10 @@ with DAG(
         provide_context=True,
     )
 
-    load_to_snowflake_bronze = SnowflakeOperator(
+    load_to_snowflake_bronze = PythonOperator(
         task_id='load_s3_to_snowflake_bronze',
-        snowflake_conn_id='snowflake_default',
-        sql="""
-            USE DATABASE EBAY_DB;
-            USE SCHEMA BRONZE;
-
-            COPY INTO raw_ebay_listings (raw_data, src_file_name)
-            FROM (
-            SELECT 
-                $1, 
-                METADATA$FILENAME 
-            FROM @ebay_s3_stage/
-            )
-            FILES = ('/year={{ ds.split("-")[0] }}/month={{ ds.split("-")[1] }}/day={{ ds.split("-")[2] }}/')
-            FILE_FORMAT = (FORMAT_NAME = ebay_raw_parquet_format) 
-            ON_ERROR = 'CONTINUE';
-        """,
+        python_callable=load_bronze_and_audit,
+        provide_context=True,
     )
 
     dbt_build_pipeline = BashOperator(
