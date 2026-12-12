@@ -6,7 +6,7 @@ jaffle_shop:                    # Tên dự án dbt khớp với trường 'prof
       account: OXWUVAS-PY18788  # Ví dụ: xy12345.ap-southeast-1
       
       user: Long22              # Tên đăng nhập Snowflake của bạn
-      password: "#18072004LvLvL"   # Mật khẩu đăng nhập
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH') }}"
       role: ACCOUNTADMIN        # Role quyền hạn (hoặc sysadmin)
       database: EBAY_DB    # Tên Database sẽ chứa dữ liệu dbt tạo ra
       warehouse: COMPUTE_WH     # Kho tính toán (Virtual Warehouse) của Snowflake
