@@ -37,6 +37,7 @@ AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY")
 AWS_REGION = os.getenv("AWS_REGION", "ap-southeast-2")
 BUCKET_NAME = os.getenv("S3_BUCKET_NAME")
 BASE_PREFIX = os.getenv("BUCKET_BASE_PREFIX", "bronze/ebay_api")
+MAX_API_RETRIES = 3
 
 TOKEN_URL = "https://api.ebay.com/identity/v1/oauth2/token"
 SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search"
@@ -102,9 +103,13 @@ def scrape_all_ebay_categories():
         return []
 
     categories = get_all_top_categories(token)
+    if not categories:
+        raise ValueError("eBay Taxonomy API returned no categories.")
+
     logger.info(f"=== BẮT ĐẦU CÀO DỮ LIỆU CHO {len(categories)} DANH MỤC ===")
 
     all_raw_items = []
+    seen_item_keys = set()
 
     for cat in categories:
         cat_id = cat["id"]
@@ -114,8 +119,6 @@ def scrape_all_ebay_categories():
         offset = 0
         limit = 100
         max_safe_offset = 5000  
-        retry_count = 0
-        max_retries = 3         
 
         while offset < max_safe_offset:
             headers = {"Authorization": f"Bearer {token}"}
@@ -124,47 +127,108 @@ def scrape_all_ebay_categories():
                 "limit": limit,
                 "offset": offset,
             }
+            retry_count = 0
 
-            try:
-                res = requests.get(SEARCH_URL, headers=headers, params=params, timeout=15)
-            except Exception as e:
-                logger.warning(f"Lỗi kết nối mạng khi cào danh mục {cat_id} tại offset {offset}: {e}. Thử lại...")
-                time.sleep(2)
-                continue
+            while True:
+                try:
+                    res = requests.get(
+                        SEARCH_URL,
+                        headers=headers,
+                        params=params,
+                        timeout=15,
+                    )
+                except requests.RequestException as exc:
+                    retry_count += 1
+                    if retry_count > MAX_API_RETRIES:
+                        raise RuntimeError(
+                            f"Request retries exhausted for category {cat_id} "
+                            f"at offset {offset}."
+                        ) from exc
+                    logger.warning(
+                        "Network error for category %s at offset %s; retry %s/%s.",
+                        cat_id,
+                        offset,
+                        retry_count,
+                        MAX_API_RETRIES,
+                    )
+                    time.sleep(2)
+                    continue
 
-            if res.status_code == 401:
-                retry_count += 1
-                if retry_count > max_retries:
-                    logger.error(f"❌ Lỗi 401 Unauthorized liên tiếp {max_retries} lần ở danh mục {cat_id}. Bỏ qua.")
-                    break
-                logger.warning(f"Token hết hạn (Lần thử {retry_count}/{max_retries}), đang xin token mới...")
-                token = get_access_token()
-                if not token:
-                    break
-                continue
+                if res.status_code == 401:
+                    retry_count += 1
+                    if retry_count > MAX_API_RETRIES:
+                        raise RuntimeError(
+                            f"Authentication retries exhausted for category "
+                            f"{cat_id} at offset {offset}."
+                        )
+                    logger.warning(
+                        "Refreshing expired eBay token (retry %s/%s).",
+                        retry_count,
+                        MAX_API_RETRIES,
+                    )
+                    token = get_access_token()
+                    if not token:
+                        raise RuntimeError("Unable to refresh the eBay access token.")
+                    headers["Authorization"] = f"Bearer {token}"
+                    continue
 
-            if res.status_code == 429:
-                retry_count += 1
-                if retry_count > max_retries:
-                    logger.error(f"❌ Vượt quá giới hạn Rate Limit (429) {max_retries} lần. Bỏ qua danh mục.")
-                    break
-                logger.warning(f"Chạm giới hạn Rate Limit API! Tạm nghỉ 60 giây (Lần {retry_count})...")
-                time.sleep(60)
-                continue
+                if res.status_code == 429 or 500 <= res.status_code < 600:
+                    retry_count += 1
+                    if retry_count > MAX_API_RETRIES:
+                        raise RuntimeError(
+                            f"HTTP {res.status_code} retries exhausted for "
+                            f"category {cat_id} at offset {offset}."
+                        )
+                    delay = 60 if res.status_code == 429 else 2
+                    logger.warning(
+                        "Retryable HTTP %s for category %s at offset %s "
+                        "(retry %s/%s).",
+                        res.status_code,
+                        cat_id,
+                        offset,
+                        retry_count,
+                        MAX_API_RETRIES,
+                    )
+                    time.sleep(delay)
+                    continue
 
-            if res.status_code != 200:
-                logger.error(f"Bỏ qua danh mục {cat_id} do lỗi HTTP {res.status_code}: {res.text}")
+                if res.status_code != 200:
+                    raise RuntimeError(
+                        f"eBay API returned HTTP {res.status_code} for "
+                        f"category {cat_id} at offset {offset}."
+                    )
                 break
 
-            retry_count = 0
             data = res.json()
-            items = data.get("itemSummaries", [])
+            if not isinstance(data, dict) or "itemSummaries" not in data:
+                raise ValueError(
+                    f"Missing itemSummaries in response for category {cat_id} "
+                    f"at offset {offset}."
+                )
+            items = data["itemSummaries"]
+            if not isinstance(items, list):
+                raise ValueError(
+                    f"itemSummaries must be a list for category {cat_id} "
+                    f"at offset {offset}."
+                )
 
             if not items:
                 logger.info(f"Đã duyệt hết sản phẩm hoặc không còn dữ liệu trong danh mục: {cat_name}")
                 break
 
             for item in items:
+                if not isinstance(item, dict):
+                    raise ValueError("Each itemSummary must be an object.")
+                item_id = item.get("itemId")
+                if not isinstance(item_id, str) or not item_id.strip():
+                    raise ValueError("Each itemSummary must have a non-empty string itemId.")
+                item_key = (item_id, cat_id)
+                if item_key in seen_item_keys:
+                    raise ValueError(
+                        f"Duplicate item key in extraction: itemId={item_id}, "
+                        f"category_id={cat_id}."
+                    )
+                seen_item_keys.add(item_key)
                 item["scraped_category_id"] = cat_id
                 item["scraped_category_name"] = cat_name
                 item["scraped_at"] = datetime.now().isoformat()
@@ -174,6 +238,8 @@ def scrape_all_ebay_categories():
             time.sleep(0.3)
 
     logger.info(f"Hoàn tất quá trình cào. Tổng số lượng bản ghi thu về: {len(all_raw_items)}")
+    if not all_raw_items:
+        raise ValueError("eBay extraction returned no listing records.")
     return all_raw_items
 
 
@@ -222,11 +288,11 @@ def upload_parquet_partitioned_to_s3(data_list, target_date=None):
         year = target_date.strftime("%Y")
         month = target_date.strftime("%m")
         day = target_date.strftime("%d")
-        timestamp_str = datetime.now().strftime("%H%M%S")
 
         s3_prefix = f"{BASE_PREFIX}/year={year}/month={month}/day={day}"
-        file_name = f"ebay_raw_data_{timestamp_str}.parquet"
+        file_name = "ebay_raw_data.parquet"
         s3_object_key = f"{s3_prefix}/{file_name}"
+        source_file = f"year={year}/month={month}/day={day}/{file_name}"
 
         parquet_buffer = io.BytesIO()
         df.to_parquet(parquet_buffer, engine='pyarrow', compression='snappy', index=False)
@@ -240,6 +306,7 @@ def upload_parquet_partitioned_to_s3(data_list, target_date=None):
             ContentType='application/octet-stream'
         )
         logger.info(f"✅ Đã đẩy thành công {len(data_list)} bản ghi lên S3 (Partition: year={year}/month={month}/day={day})!")
+        return source_file
     except Exception as e:
         logger.error(f"❌ Lỗi ngoại lệ khi đẩy file Parquet lên S3: {e}")
         raise e

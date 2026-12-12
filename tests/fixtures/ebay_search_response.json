@@ -1,0 +1,12 @@
+{
+  "itemSummaries": [
+    {
+      "itemId": "v1|123456789|0",
+      "title": "Sample camera",
+      "price": {
+        "value": "125.00",
+        "currency": "USD"
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "rootCategoryNode": {
+    "childCategoryTreeNodes": [
+      {
+        "category": {
+          "categoryId": "12345",
+          "categoryName": "Cameras"
+        }
+      }
+    ]
+  }
+}
