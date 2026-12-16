@@ -1,6 +1,8 @@
-{% set snapshot_date = var("snapshot_date", var("end_date", run_started_at.strftime("%Y-%m-%d"))) %}
-
 {% snapshot ebay_listing_snapshot %}
+
+{% set raw_date = var("snapshot_date", none) or var("end_date", none) %}
+{% set snapshot_date = raw_date if raw_date else run_started_at.strftime("%Y-%m-%d") %}
+
 {{
     config(
         target_schema='SILVER',
@@ -38,9 +40,9 @@ missing_observations as (
         current_timestamp()::timestamp_ntz as load_timestamp
     )
     from last_prior_observation as prior
-    left join current_observations as current
-        on prior.item_id = current.item_id
-    where current.item_id is null
+    left join current_observations as curr
+        on prior.item_id = curr.item_id
+    where curr.item_id is null
 ),
 snapshot_source as (
     select * from current_observations

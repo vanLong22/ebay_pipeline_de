@@ -19,8 +19,8 @@
 - [x] Split Airflow into tasks: extract, load, source_check, dbt_run_silver, dbt_test_silver, dbt_snapshot, dbt_run_gold, dbt_test_gold, publish, notify
 
 ## Phase 3 – Observability
-- [ ] Alerts (Slack/Telegram): pipeline failure, data quality, cost
-- [ ] Row-count anomaly check vs previous days
+- [x] Alerts (Slack): pipeline failure, data quality, cost (warehouse verification pending)
+- [x] Row-count anomaly check vs previous day (25% drop threshold; warehouse verification pending)
 - [ ] Power BI "Pipeline Health" page from ops tables
 - [ ] Verify Power BI refresh runs after pipeline
 
