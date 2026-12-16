@@ -36,6 +36,12 @@
 - **Reason:** Test failures become auditable and block dependent outputs, while warnings remain visible without silently failing the pipeline. Merge keys make task retries idempotent.
 - **Trade-off:** `ops.dq_results` must have the additive columns in `jaffle_shop/macros/ops_audit.sql`. `publish` is a success gate/log only until an external destination is configured.
 
+## Phase 3 alerts
+
+- **Decision:** Send Slack alerts for pipeline failures, source freshness/row-count drops, and daily warehouse credits above 2. Trigger the row-count alert only when Bronze rows for the selected end date are more than 25% below the preceding date. Read the webhook and thresholds from environment variables, with `SLACK_WEBHOOK_URL`, `ROW_COUNT_DROP_THRESHOLD_PERCENT`, and `DAILY_CREDITS_THRESHOLD` names.
+- **Reason:** The thresholds and Slack delivery were selected for Phase 3; freshness breaches reuse the source freshness results already persisted to `ops.dq_results`. Credit totals come from `SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY` for the configured Snowflake warehouse.
+- **Trade-off:** The Airflow Snowflake role needs access to `SNOWFLAKE.ACCOUNT_USAGE`; usage data can lag, so the daily credit total is the available total at notification time. An additive `ops.alert_deliveries` table deduplicates each alert type per run; once an attempt is recorded, a task retry will not resend it, even if Slack did not acknowledge the first attempt.
+
 ## Silver warning normalization
 
 - **Decision:** Normalize discount percentages to the inclusive 0–100 range, canonicalize recognized adult-flag values to `TRUE`/`FALSE`, and floor negative seller feedback scores to zero in `stg_ebay_raw`.

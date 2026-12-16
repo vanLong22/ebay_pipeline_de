@@ -265,6 +265,15 @@ Tạo file `.env` ở thư mục gốc với các biến mà `docker-compose.yml
 
 Cấu hình kết nối Snowflake cho dbt trong `jaffle_shop/profiles.yml` (target `dev`).
 
+Để bật cảnh báo Slack, cấu hình các biến môi trường cho Airflow (không commit webhook):
+
+- `SLACK_WEBHOOK_URL`: Slack incoming webhook.
+- `ROW_COUNT_DROP_THRESHOLD_PERCENT`: ngưỡng giảm row count so với partition ngày trước, mặc định `25`.
+- `DAILY_CREDITS_THRESHOLD`: ngưỡng credits của `SNOWFLAKE_WAREHOUSE`, mặc định `2`.
+- `SNOWFLAKE_WAREHOUSE`: warehouse được tính trong daily credits.
+
+Role Snowflake của Airflow cần quyền đọc `SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY` và các bảng `EBAY_DB.OPS`. Chạy DDL trong `jaffle_shop/macros/ops_audit.sql` trước khi bật notify mới; view `ACCOUNT_USAGE` có độ trễ nên credits thể hiện số liệu sẵn có tại thời điểm notify.
+
 ### 8.3. Khởi động Airflow
 
 ```bash
