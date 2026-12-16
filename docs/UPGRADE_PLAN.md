@@ -9,14 +9,14 @@
 - [ ] Turn on daily schedule (start 3–4 week evidence window)
 
 ## Phase 2 – Data reliability
-- [ ] dbt incremental models
-- [ ] Backfill via date parameter in DAG
-- [ ] SCD2 via dbt snapshot (price, status of listings)
-- [ ] Separate dev/prod targets
-- [ ] Run dbt test inside DAG; block Gold when error-level tests fail
-- [ ] Resolve 3 Silver warnings (fix or document acceptance)
-- [ ] source freshness + test proving bad records are rejected
-- [ ] Split Airflow into tasks: extract, load, source_check, dbt_run, dbt_test, publish, notify
+- [x] dbt incremental models
+- [x] Backfill via date parameters in DAG (reload from S3; no historical API extraction)
+- [x] SCD2 via dbt snapshot (price, listing status)
+- [x] Separate dev/prod targets (dev default)
+- [x] Run dbt tests inside DAG; block Gold when Silver tests fail and publish when Gold tests fail
+- [x] Resolve 3 Silver warnings in Silver staging (warehouse verification pending)
+- [x] Source freshness + tests proving invalid sample rows are rejected
+- [x] Split Airflow into tasks: extract, load, source_check, dbt_run_silver, dbt_test_silver, dbt_snapshot, dbt_run_gold, dbt_test_gold, publish, notify
 
 ## Phase 3 – Observability
 - [ ] Alerts (Slack/Telegram): pipeline failure, data quality, cost

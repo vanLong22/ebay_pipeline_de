@@ -137,7 +137,7 @@ Kết quả chạy trên target `dev` (log `dbt build` của dự án).
 
 ### 5.1. Tầng Silver: `dbt build --select +dq_check`
 
-**13 mục: 10 thành công, 3 cảnh báo (warn), 0 lỗi.**
+**Baseline run:** 13 mục, 10 thành công, 3 cảnh báo (warn), 0 lỗi. Silver staging now normalizes discount percentages, recognized adult-flag values, and negative seller feedback scores; rerun against Snowflake to verify the warnings are cleared. Unknown adult-flag values remain visible as warnings.
 
 | Kết quả | Test | Ý nghĩa |
 |---|---|---|

@@ -11,3 +11,33 @@
 - **Decision:** Add the requested ops audit DDL separately from the Bronze load DDL, and test extractor response validation/retries using saved JSON and an in-memory S3 mock.
 - **Reason:** The DDL remains limited to the requested new ops tables and `run_id` column; tests exercise API edge cases without network or cloud credentials.
 - **Trade-off:** `(itemId, scraped_category_id)` is the extraction duplicate key so a listing observed in multiple categories remains valid. `ops.dq_results` must already exist before applying its `ALTER TABLE` statement.
+
+## Silver observation grain and incremental processing
+
+- **Decision:** Preserve one Silver observation per `(item_id, load_date)`. Incremental Silver models and the Gold listing fact use Snowflake `MERGE`; date-range runs reprocess a three-day lookback before `start_date`.
+- **Reason:** This retains date-specific observations already stored in Bronze/S3, supports late-arriving rows, and makes rerunning a date/range idempotent.
+- **Trade-off:** Existing dev Silver/Gold relations were built at older grains/schemas and need a one-time dev-only full refresh before normal scheduled runs. Full refresh remains supported because range predicates apply only when `is_incremental()` is true.
+
+## Listing snapshot and disappearance handling
+
+- **Decision:** Track `price_value`, `listing_status`, and `is_present` in the dbt check snapshot. Represent a listing missing from a current extract as a `NOT_OBSERVED` version with `is_present = false`; a later reappearance changes the flag and starts a new version. Do not replay snapshots for historical backfills.
+- **Reason:** The project pins dbt 1.8, which does not support the newer `hard_deletes` snapshot configuration. A tombstone flag preserves a current state for each known listing while allowing reappearances to form a new version.
+- **Trade-off:** An absent item means “not observed in this extract,” not confirmed ended; eBay search results are not a complete inventory. Snapshot history starts from the latest available Silver date and cannot be reconstructed for historical API states.
+
+## Date-range backfill and environment targets
+
+- **Decision:** Empty DAG date params resolve to the logical run date. An explicit range reloads existing S3 partitions and passes the range plus `run_id` to dbt; it does not call the eBay API. The DAG always targets `dev`; `profiles.yml` defaults to dev and provides prod only for explicit `--target prod`.
+- **Reason:** eBay's API returns current state, so extracting it into an old partition would misrepresent historical data. Environment variables separate target database/schema configuration without embedding secrets.
+- **Trade-off:** Backfills update Silver/Gold data but do not modify an existing SCD2 snapshot. The three-day lookback rereads extra dates and increases compute.
+
+## Test gating and operational audit
+
+- **Decision:** Run source freshness and S3/COPY-to-Bronze reconciliation before Silver; parse each dbt test's `target/run_results.json` and merge every result, including warnings, into `ops.dq_results` by `run_id` and test ID. Keep Gold and publish downstream of successful tests; run notify with `all_done`.
+- **Reason:** Test failures become auditable and block dependent outputs, while warnings remain visible without silently failing the pipeline. Merge keys make task retries idempotent.
+- **Trade-off:** `ops.dq_results` must have the additive columns in `jaffle_shop/macros/ops_audit.sql`. `publish` is a success gate/log only until an external destination is configured.
+
+## Silver warning normalization
+
+- **Decision:** Normalize discount percentages to the inclusive 0–100 range, canonicalize recognized adult-flag values to `TRUE`/`FALSE`, and floor negative seller feedback scores to zero in `stg_ebay_raw`.
+- **Reason:** These were the three selected warning outcomes; the cleaned Silver model already applied equivalent transformations for these fields, so applying them in typed staging makes the tested Silver values consistent.
+- **Trade-off:** Boundary clipping and flooring hide the anomalous value from Silver consumers, while Bronze retains the source record. Unrecognized adult-flag values remain unchanged and continue to be surfaced by the accepted-values warning. Snowflake execution is still required to confirm actual source rows pass.
