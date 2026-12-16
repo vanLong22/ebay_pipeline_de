@@ -1,13 +1,18 @@
-name: jaffle_shop 
+name: jaffle_shop
 
 profile: jaffle_shop
 
-seed-paths: ["seeds"]   
+seed-paths: ["seeds"]
 model-paths: ["models"]
 macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
 clean-targets:
   - "target"
   - "dbt_packages"
+
+vars:
+  lookback_days: 3
 
 seeds:
   # Builds seeds into '<your_schema_name>_raw'
@@ -17,10 +22,11 @@ seeds:
 models:
   jaffle_shop:
     +static_analysis: strict
-    # Materialize staging models as views, and marts as tables
     staging:
       +materialized: view
-      +schema: silver 
+      +schema: SILVER
     marts:
       +schema: GOLD
       +materialized: table
+flags:
+  require_generic_test_arguments_property: true

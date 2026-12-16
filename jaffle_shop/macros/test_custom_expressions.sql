@@ -9,3 +9,9 @@
     from {{ model }}
     where {{ column_name }} < {{ min_val }} or {{ column_name }} > {{ max_val }}
 {% endtest %}
+
+{% test check_positive(model, column_name) %}
+    select *
+    from {{ model }}
+    where {{ column_name }} <= 0 or {{ column_name }} is null
+{% endtest %}

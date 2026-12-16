@@ -19,20 +19,31 @@ select
     raw_data:bidCount::int as bid_count,
     raw_data:currentBidPrice.value::float as current_bid_price_value,
     raw_data:marketingPrice.originalPrice.value::float as marketing_price_original_price_value,
-    raw_data:marketingPrice.discountPercentage::float as marketing_price_discount_percentage,
+    CASE
+        WHEN raw_data:marketingPrice.discountPercentage::float < 0 THEN 0.0
+        WHEN raw_data:marketingPrice.discountPercentage::float > 100 THEN 100.0
+        ELSE raw_data:marketingPrice.discountPercentage::float
+    END as marketing_price_discount_percentage,
     raw_data:itemCreationDate::timestamp as item_creation_date,
     raw_data:itemEndDate::timestamp as item_end_date,
     raw_data:shippingOptions::string as shipping_options_raw,
     raw_data:categories::string as categories_raw,
     raw_data:legacyItemId::string as legacy_item_id,
-    raw_data:adultOnly::string as adult_only,
+    CASE
+        WHEN UPPER(TRIM(raw_data:adultOnly::string)) IN ('TRUE', '1', 'YES', 'T')
+            THEN 'TRUE'
+        WHEN UPPER(TRIM(raw_data:adultOnly::string)) IN ('FALSE', '0', 'NO', 'F')
+            THEN 'FALSE'
+        ELSE NULLIF(TRIM(raw_data:adultOnly::string), '')
+    END as adult_only,
 
     -- Additional discount fields
     raw_data:marketingPrice.discountAmount.value::float as marketing_price_discount_amount_value,
     raw_data:marketingPrice.priceTreatment::string as marketing_price_treatment,
 
     -- Additional seller fields
-    raw_data:seller.feedbackScore::int as seller_feedback_score,
+    GREATEST(COALESCE(raw_data:seller.feedbackScore::int, 0), 0)
+        as seller_feedback_score,
     raw_data:topRatedBuyingExperience::boolean as top_rated_buying_experience,
 
     -- Additional shipping fields
@@ -76,11 +87,34 @@ select
     raw_data:priceDisplayCondition::string as price_display_condition,
     raw_data:pickupOptions::string as pickup_options_raw,
 
-    load_timestamp
+    source_file,
+    run_id,
+    loaded_at,
+    load_timestamp,
+    coalesce(
+        to_date(
+            replace(
+                replace(
+                    replace(
+                        regexp_substr(
+                            source_file,
+                            'year=[0-9]{4}/month=[0-9]{2}/day=[0-9]{2}'
+                        ),
+                        'year=',
+                        ''
+                    ),
+                    '/month=',
+                    '-'
+                ),
+                '/day=',
+                '-'
+            )
+        ),
+        to_date(load_timestamp)
+    ) as load_date
 
 from raw_data
--- where cast(load_timestamp as date) = current_date()
 qualify row_number() over (
-    partition by raw_data:itemId::string 
-    order by load_timestamp desc
+    partition by raw_data:itemId::string, load_date
+    order by loaded_at desc, load_timestamp desc, source_file desc
 ) = 1

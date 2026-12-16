@@ -1,0 +1,5 @@
+scenario,item_id,load_date,price_value,item_creation_date,item_end_date,loaded_at,load_timestamp,source_file
+negative_price,negative-price,2026-10-01,-1,2026-09-01 00:00:00,2026-10-02 00:00:00,2026-10-01 01:00:00,2026-10-01 01:00:00,a.parquet
+null_key,,2026-10-01,10,2026-09-01 00:00:00,2026-10-02 00:00:00,2026-10-01 01:00:00,2026-10-01 01:00:00,b.parquet
+duplicate_key,duplicate,2026-10-01,12,2026-09-01 00:00:00,2026-10-02 00:00:00,2026-10-01 01:00:00,2026-10-01 01:00:00,c.parquet
+duplicate_key,duplicate,2026-10-01,15,2026-09-01 00:00:00,2026-10-02 00:00:00,2026-10-01 02:00:00,2026-10-01 02:00:00,d.parquet

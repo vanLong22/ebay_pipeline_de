@@ -1,8 +1,9 @@
 {{
     config(
         materialized = 'incremental',
-        unique_key = 'item_id',
-        incremental_strategy = 'merge'
+        unique_key = ['item_id', 'load_date'],
+        incremental_strategy = 'merge',
+        on_schema_change = 'fail'
     )
 }}
 
@@ -10,9 +11,17 @@ WITH source_staging AS (
     SELECT * FROM {{ ref('stg_ebay_raw') }}
     
     {% if is_incremental() %}
-    -- Chỉ lấy dữ liệu mới nạp vào kể từ lần chạy cuối cùng để tiết kiệm chi phí tính toán (Incremental Load)
-    WHERE load_timestamp >= (SELECT MAX(load_timestamp) FROM {{ this }})
+    WHERE load_date >= DATEADD(
+        day,
+        -{{ var('lookback_days', 3) }},
+        TO_DATE('{{ var("start_date", run_started_at.strftime("%Y-%m-%d")) }}')
+    )
+      AND load_date <= TO_DATE(
+        '{{ var("end_date", run_started_at.strftime("%Y-%m-%d")) }}'
+    )
     {% endif %}
+
+    QUALIFY {{ first_listing_observation() }}
 ),
 
 cleaned_base AS (
@@ -51,14 +60,14 @@ cleaned_base AS (
         marketing_price_discount_amount_value,
         marketing_price_treatment,
 
-        -- 2. Xử lý giảm giá vượt ngưỡng nghiêm ngặt (0% đến 100%)
+        -- 2. Xử lý giảm giá vượt ngưỡng (0% đến 100%)
         CASE 
             WHEN marketing_price_discount_percentage < 0 THEN 0.0
             WHEN marketing_price_discount_percentage > 100 THEN 100.0
             ELSE COALESCE(marketing_price_discount_percentage, 0.0)
         END AS marketing_price_discount_percentage,
 
-        -- 3. Chuẩn hóa giá bán chuẩn (Giải quyết triệt để lệch pha DQ-23 bằng cách đối soát biên độ an toàn)
+        -- 3. Chuẩn hóa giá bán chuẩn 
         CASE 
             WHEN marketing_price_original_price_value IS NOT NULL 
                  AND marketing_price_original_price_value > price_value
@@ -67,14 +76,14 @@ cleaned_base AS (
             ELSE price_value
         END AS expected_clean_price,
 
-        -- 4. Xử lý chống thiếu hụt thông tin vận chuyển (Khắc phục DQ-31 bằng cách gán mảng JSON rỗng dự phòng)
+        -- 4. Xử lý chống thiếu hụt thông tin vận chuyển 
         COALESCE(NULLIF(TRIM(shipping_options_raw), ''), '[]') AS shipping_options_raw,
 
         item_location_country,
         item_location_postal_code,
         pickup_options_raw,
 
-        -- 5. Chuẩn hóa cột boolean adult_only triệt để (Chống lệch giá trị TRUE/1/YES)
+        -- 5. Chuẩn hóa cột boolean adult_only (Chống lệch giá trị TRUE/1/YES)
         CASE 
             WHEN UPPER(TRIM(adult_only)) IN ('TRUE', '1', 'YES', 'T') THEN TRUE
             ELSE FALSE 
@@ -88,13 +97,22 @@ cleaned_base AS (
         item_origin_date,
         item_creation_date,
         item_end_date,
+        source_file,
+        run_id,
+        loaded_at,
         load_timestamp,
+        load_date,
+        TRUE AS is_present,
+        CASE
+            WHEN item_end_date IS NOT NULL
+                 AND TO_DATE(item_end_date) < load_date
+            THEN 'ENDED'
+            ELSE 'ACTIVE'
+        END AS listing_status,
         CURRENT_TIMESTAMP() AS silver_cleansed_at
 
     FROM source_staging
-    WHERE item_id IS NOT NULL 
-      AND price_value > 0 
-      AND (item_end_date IS NULL OR item_creation_date <= item_end_date)
+    WHERE {{ valid_ebay_listing_observation() }}
 )
 
 SELECT * FROM cleaned_base

@@ -1,8 +1,25 @@
-{{ config(materialized='table') }}
+{{
+    config(
+        materialized='incremental',
+        unique_key=['item_id', 'load_date'],
+        incremental_strategy='merge',
+        on_schema_change='fail'
+    )
+}}
 
 WITH source_data AS (
     SELECT *
     FROM {{ ref('ebay_data_cleaned') }}
+    {% if is_incremental() %}
+    where load_date >= DATEADD(
+        day,
+        -{{ var('lookback_days', 3) }},
+        TO_DATE('{{ var("start_date", run_started_at.strftime("%Y-%m-%d")) }}')
+    )
+      and load_date <= TO_DATE(
+        '{{ var("end_date", run_started_at.strftime("%Y-%m-%d")) }}'
+    )
+    {% endif %}
 ),
 
 parsed AS (
