@@ -4,7 +4,7 @@
 ) }}
 
 WITH source_data AS (
-    SELECT 
+    SELECT
         item_id,
         legacy_item_id,
         seller_username,
@@ -36,10 +36,10 @@ row_level_flags AS (
         CASE WHEN price_value <= 0 OR price_value IS NULL THEN 1 ELSE 0 END AS flag_invalid_price,
         CASE WHEN seller_feedback_percentage < 0 OR seller_feedback_percentage > 100 THEN 1 ELSE 0 END AS flag_invalid_feedback_rate,
         CASE WHEN buying_options NOT LIKE '%AUCTION%' AND (bid_count > 0 OR current_bid_price_value IS NOT NULL) THEN 1 ELSE 0 END AS flag_buying_option_conflict,
-        CASE WHEN marketing_price_original_price_value IS NOT NULL 
-              AND marketing_price_discount_percentage > 0 
+        CASE WHEN marketing_price_original_price_value IS NOT NULL
+              AND marketing_price_discount_percentage > 0
               AND price_value IS NOT NULL
-              AND ABS(price_value - (marketing_price_original_price_value * (1 - marketing_price_discount_percentage / 100))) > 0.05 
+              AND ABS(price_value - (marketing_price_original_price_value * (1 - marketing_price_discount_percentage / 100))) > 0.05
              THEN 1 ELSE 0 END AS flag_discount_math_anomaly,
         CASE WHEN item_creation_date > item_end_date THEN 1 ELSE 0 END AS flag_timeline_anomaly,
         CASE WHEN price_currency IS NULL OR TRIM(price_currency) = '' THEN 1 ELSE 0 END AS flag_missing_price_currency,
@@ -91,47 +91,177 @@ aggregated_metrics AS (
 ),
 
 check_metrics AS (
-    SELECT 'DQ-01' AS check_id, 'Total Rows' AS check_name, total_rows::FLOAT AS metric_value, 'PASS' AS status, 'Total records in the source model.' AS message FROM aggregated_metrics
+    SELECT
+        'DQ-01' AS check_id,
+        'Total Rows' AS check_name,
+        total_rows::FLOAT AS metric_value,
+        'PASS' AS status,
+        'Total records in the source model.' AS message
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-06', 'Scientific Notation ID Rate', 100.0 * sum_scientific_notation / denominator, IFF(sum_scientific_notation > 0, 'FAIL', 'PASS'), 'IDs containing scientific notation patterns.' FROM aggregated_metrics
+    SELECT
+        'DQ-06',
+        'Scientific Notation ID Rate',
+        100.0 * sum_scientific_notation / denominator,
+        IFF(sum_scientific_notation > 0, 'FAIL', 'PASS'),
+        'IDs containing scientific notation patterns.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-07', 'Missing Item ID Rate', 100.0 * sum_missing_item_id / denominator, IFF(sum_missing_item_id > 0, 'FAIL', 'PASS'), 'Rows with missing or empty item IDs.' FROM aggregated_metrics
+    SELECT
+        'DQ-07',
+        'Missing Item ID Rate',
+        100.0 * sum_missing_item_id / denominator,
+        IFF(sum_missing_item_id > 0, 'FAIL', 'PASS'),
+        'Rows with missing or empty item IDs.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-18', 'Invalid Price Rate', 100.0 * sum_invalid_price / denominator, CASE WHEN 100.0 * sum_invalid_price / denominator > 2 THEN 'WARN' WHEN sum_invalid_price > 0 THEN 'FAIL' ELSE 'PASS' END, 'Rows with missing, zero or negative prices.' FROM aggregated_metrics
+    SELECT
+        'DQ-18',
+        'Invalid Price Rate',
+        100.0 * sum_invalid_price / denominator,
+        CASE
+            WHEN 100.0 * sum_invalid_price / denominator > 2 THEN 'WARN'
+            WHEN sum_invalid_price > 0 THEN 'FAIL'
+            ELSE 'PASS'
+        END,
+        'Rows with missing, zero or negative prices.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-19', 'Invalid Feedback Percentage Rate', 100.0 * sum_invalid_feedback_rate / denominator, IFF(sum_invalid_feedback_rate > 0, 'FAIL', 'PASS'), 'Seller feedback percentages outside 0-100.' FROM aggregated_metrics
+    SELECT
+        'DQ-19',
+        'Invalid Feedback Percentage Rate',
+        100.0 * sum_invalid_feedback_rate / denominator,
+        IFF(sum_invalid_feedback_rate > 0, 'FAIL', 'PASS'),
+        'Seller feedback percentages outside 0-100.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-23', 'Discount Calculation Anomaly Rate', 100.0 * sum_discount_anomaly / denominator, IFF(sum_discount_anomaly > 0, 'WARN', 'PASS'), 'Potential mismatch between current price and discount.' FROM aggregated_metrics
+    SELECT
+        'DQ-23',
+        'Discount Calculation Anomaly Rate',
+        100.0 * sum_discount_anomaly / denominator,
+        IFF(sum_discount_anomaly > 0, 'WARN', 'PASS'),
+        'Potential mismatch between current price and discount.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-24', 'Buying Option Conflict Rate', 100.0 * sum_buying_conflict / denominator, IFF(sum_buying_conflict > 0, 'WARN', 'PASS'), 'Potential conflict between buying options and auction fields.' FROM aggregated_metrics
+    SELECT
+        'DQ-24',
+        'Buying Option Conflict Rate',
+        100.0 * sum_buying_conflict / denominator,
+        IFF(sum_buying_conflict > 0, 'WARN', 'PASS'),
+        'Potential conflict between buying options and auction fields.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-29', 'Timeline Anomaly Rate', 100.0 * sum_timeline_anomaly / denominator, IFF(sum_timeline_anomaly > 0, 'FAIL', 'PASS'), 'Creation date occurs after end date.' FROM aggregated_metrics
+    SELECT
+        'DQ-29',
+        'Timeline Anomaly Rate',
+        100.0 * sum_timeline_anomaly / denominator,
+        IFF(sum_timeline_anomaly > 0, 'FAIL', 'PASS'),
+        'Creation date occurs after end date.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-30', 'Missing Price Currency Rate', 100.0 * sum_missing_currency / denominator, IFF(sum_missing_currency > 0, 'WARN', 'PASS'), 'Rows with missing price currency.' FROM aggregated_metrics
+    SELECT
+        'DQ-30',
+        'Missing Price Currency Rate',
+        100.0 * sum_missing_currency / denominator,
+        IFF(sum_missing_currency > 0, 'WARN', 'PASS'),
+        'Rows with missing price currency.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-31', 'Missing Shipping Options Rate', 100.0 * sum_missing_shipping / denominator, IFF(sum_missing_shipping > 0, 'WARN', 'PASS'), 'Rows without usable shipping options.' FROM aggregated_metrics
+    SELECT
+        'DQ-31',
+        'Missing Shipping Options Rate',
+        100.0 * sum_missing_shipping / denominator,
+        IFF(sum_missing_shipping > 0, 'WARN', 'PASS'),
+        'Rows without usable shipping options.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-32', 'Invalid Discount Percentage Rate', 100.0 * sum_invalid_discount / denominator, IFF(sum_invalid_discount > 0, 'FAIL', 'PASS'), 'Discount percentages outside 0-100.' FROM aggregated_metrics
+    SELECT
+        'DQ-32',
+        'Invalid Discount Percentage Rate',
+        100.0 * sum_invalid_discount / denominator,
+        IFF(sum_invalid_discount > 0, 'FAIL', 'PASS'),
+        'Discount percentages outside 0-100.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-33', 'Missing Load Timestamp Rate', 100.0 * sum_missing_load_ts / denominator, IFF(sum_missing_load_ts > 0, 'FAIL', 'PASS'), 'Rows without load timestamp.' FROM aggregated_metrics
+    SELECT
+        'DQ-33',
+        'Missing Load Timestamp Rate',
+        100.0 * sum_missing_load_ts / denominator,
+        IFF(sum_missing_load_ts > 0, 'FAIL', 'PASS'),
+        'Rows without load timestamp.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-34', 'Unrecognized Condition ID Rate', 100.0 * sum_unrecognized_condition / denominator, IFF(sum_unrecognized_condition > 0, 'WARN', 'PASS'), 'Condition IDs outside the configured allowlist.' FROM aggregated_metrics
+    SELECT
+        'DQ-34',
+        'Unrecognized Condition ID Rate',
+        100.0 * sum_unrecognized_condition / denominator,
+        IFF(sum_unrecognized_condition > 0, 'WARN', 'PASS'),
+        'Condition IDs outside the configured allowlist.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-35', 'Missing Seller Rate', 100.0 * sum_missing_seller / denominator, IFF(sum_missing_seller > 0, 'WARN', 'PASS'), 'Rows with missing seller username.' FROM aggregated_metrics
+    SELECT
+        'DQ-35',
+        'Missing Seller Rate',
+        100.0 * sum_missing_seller / denominator,
+        IFF(sum_missing_seller > 0, 'WARN', 'PASS'),
+        'Rows with missing seller username.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-36', 'Missing Feedback Score Rate', 100.0 * sum_missing_feedback_score / denominator, IFF(sum_missing_feedback_score > 0, 'WARN', 'PASS'), 'Rows without seller feedback score.' FROM aggregated_metrics
+    SELECT
+        'DQ-36',
+        'Missing Feedback Score Rate',
+        100.0 * sum_missing_feedback_score / denominator,
+        IFF(sum_missing_feedback_score > 0, 'WARN', 'PASS'),
+        'Rows without seller feedback score.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-37', 'Missing Location Country Rate', 100.0 * sum_missing_country / denominator, IFF(sum_missing_country > 0, 'WARN', 'PASS'), 'Rows without item location country.' FROM aggregated_metrics
+    SELECT
+        'DQ-37',
+        'Missing Location Country Rate',
+        100.0 * sum_missing_country / denominator,
+        IFF(sum_missing_country > 0, 'WARN', 'PASS'),
+        'Rows without item location country.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-38', 'Missing Category Rate', 100.0 * sum_missing_category / denominator, IFF(sum_missing_category > 0, 'WARN', 'PASS'), 'Rows without scraped category ID.' FROM aggregated_metrics
+    SELECT
+        'DQ-38',
+        'Missing Category Rate',
+        100.0 * sum_missing_category / denominator,
+        IFF(sum_missing_category > 0, 'WARN', 'PASS'),
+        'Rows without scraped category ID.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-39', 'Original Price Below Current Price Rate', 100.0 * sum_price_below_current / denominator, IFF(sum_price_below_current > 0, 'WARN', 'PASS'), 'Original price below current price.' FROM aggregated_metrics
+    SELECT
+        'DQ-39',
+        'Original Price Below Current Price Rate',
+        100.0 * sum_price_below_current / denominator,
+        IFF(sum_price_below_current > 0, 'WARN', 'PASS'),
+        'Original price below current price.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-40', 'Negative Seller Feedback Score Rate', 100.0 * sum_negative_feedback / denominator, IFF(sum_negative_feedback > 0, 'FAIL', 'PASS'), 'Rows with negative seller feedback score.' FROM aggregated_metrics
+    SELECT
+        'DQ-40',
+        'Negative Seller Feedback Score Rate',
+        100.0 * sum_negative_feedback / denominator,
+        IFF(sum_negative_feedback > 0, 'FAIL', 'PASS'),
+        'Rows with negative seller feedback score.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-41', 'Creation Date In Future Rate', 100.0 * sum_creation_future / denominator, IFF(sum_creation_future > 0, 'WARN', 'PASS'), 'Creation dates later than current timestamp.' FROM aggregated_metrics
+    SELECT
+        'DQ-41',
+        'Creation Date In Future Rate',
+        100.0 * sum_creation_future / denominator,
+        IFF(sum_creation_future > 0, 'WARN', 'PASS'),
+        'Creation dates later than current timestamp.'
+    FROM aggregated_metrics
     UNION ALL
-    SELECT 'DQ-42', 'Missing Buying Options Rate', 100.0 * sum_missing_buying_options / denominator, IFF(sum_missing_buying_options > 0, 'WARN', 'PASS'), 'Rows without buying option information.' FROM aggregated_metrics
+    SELECT
+        'DQ-42',
+        'Missing Buying Options Rate',
+        100.0 * sum_missing_buying_options / denominator,
+        IFF(sum_missing_buying_options > 0, 'WARN', 'PASS'),
+        'Rows without buying option information.'
+    FROM aggregated_metrics
 )
 
 SELECT
