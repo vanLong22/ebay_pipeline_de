@@ -27,10 +27,10 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: requirements.txt
 
       - name: Install lint and dbt tooling
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install -r requirements.txt
 
       - name: Ruff
         run: ruff check dags/dags.py include/alerts.py tests/test_alerts.py .github/scripts/normalize_dbt_base.py
@@ -67,10 +67,10 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: requirements.txt
 
       - name: Install dbt
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install -r requirements.txt
 
       - name: Prepare base revision for dbt 1.8 state comparison
         run: |
@@ -126,10 +126,10 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: requirements.txt
 
       - name: Install dbt
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install -r requirements.txt
 
       - name: Install dbt packages
         run: dbt deps --project-dir jaffle_shop --profiles-dir jaffle_shop
