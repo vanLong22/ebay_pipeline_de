@@ -1,0 +1,27 @@
+[sqlfluff]
+dialect = snowflake
+templater = dbt
+sql_file_exts = .sql
+max_line_length = 100
+rules = CP01,LT01,LT09,LT12
+
+[sqlfluff:templater:dbt]
+project_dir = jaffle_shop
+profiles_dir = jaffle_shop
+profile = jaffle_shop
+target = ci
+
+[sqlfluff:indentation]
+tab_space_size = 4
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = upper
+
+[sqlfluff:rules:capitalisation.identifiers]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = upper
+
+[sqlfluff:rules:capitalisation.literals]
+capitalisation_policy = upper

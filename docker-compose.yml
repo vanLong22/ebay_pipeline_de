@@ -57,7 +57,7 @@ services:
       AIRFLOW__WEBSERVER__WORKERS: 2
       AIRFLOW__WEBSERVER__WEB_SERVER_MASTER_TIMEOUT: 300
       TZ: Asia/Ho_Chi_Minh
-      AIRFLOW_CONN_SNOWFLAKE_DEFAULT: "snowflake://LONG22:%2318072004LvLvL@OXWUVAS-PY18788/?account=OXWUVAS-PY18788&warehouse=COMPUTE_WH&database=EBAY_DB&schema=BRONZE&role=ACCOUNTADMIN"
+      AIRFLOW_CONN_SNOWFLAKE_DEFAULT: ${AIRFLOW_CONN_SNOWFLAKE_DEFAULT:?Set this in your ignored .env file}
     volumes:
       - ./dags:/opt/airflow/dags
       - ./include:/opt/airflow/include 
@@ -85,7 +85,7 @@ services:
       AIRFLOW__SCHEDULER__PARSING_PROCESSES: 1
       AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL: 60
       TZ: Asia/Ho_Chi_Minh
-      AIRFLOW_CONN_SNOWFLAKE_DEFAULT: "snowflake://LONG22:%2318072004LvLvL@OXWUVAS-PY18788/?account=OXWUVAS-PY18788&warehouse=COMPUTE_WH&database=EBAY_DB&schema=BRONZE&role=ACCOUNTADMIN"
+      AIRFLOW_CONN_SNOWFLAKE_DEFAULT: ${AIRFLOW_CONN_SNOWFLAKE_DEFAULT:?Set this in your ignored .env file}
     volumes:
       - ./dags:/opt/airflow/dags
       - ./include:/opt/airflow/include 

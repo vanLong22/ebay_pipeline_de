@@ -24,8 +24,7 @@ sources:
                   config:
                     severity: error
               - json_key_not_null:
-                  arguments:
-                    key: itemId
+                  key: itemId
                   config:
                     severity: error
 
@@ -54,8 +53,7 @@ models:
               config:
                 severity: error
           - check_greater_than_or_equal:
-              arguments:
-                value: 0
+              value: 0
               config:
                 severity: warn
       - name: current_bid_price_value
@@ -64,46 +62,40 @@ models:
               config:
                 severity: warn
           - check_greater_than_or_equal:
-              arguments:
-                value: 0
+              value: 0
               config:
                 severity: warn
       - name: marketing_price_discount_percentage
         data_tests:
           - check_between:
-              arguments:
-                min_val: 0
-                max_val: 100
+              min_val: 0
+              max_val: 100
               config:
                 severity: warn
       - name: seller_feedback_percentage
         data_tests:
           - check_between:
-              arguments:
-                min_val: 0
-                max_val: 100
+              min_val: 0
+              max_val: 100
               config:
                 severity: warn
       - name: seller_feedback_score
         data_tests:
           - check_greater_than_or_equal:
-              arguments:
-                value: 0
+              value: 0
               config:
                 severity: warn
       - name: bid_count
         data_tests:
           - check_greater_than_or_equal:
-              arguments:
-                value: 0
+              value: 0
               config:
                 severity: warn
       - name: adult_only
         data_tests:
           - accepted_values:
-              arguments:
-                values: ['TRUE', 'FALSE', 'true', 'false']
-                quote: true
+              values: ['TRUE', 'FALSE', 'true', 'false']
+              quote: true
               config:
                 severity: warn
 
@@ -128,7 +120,6 @@ models:
       - name: listing_status
         data_tests:
           - accepted_values:
-              arguments:
-                values: ['ACTIVE', 'ENDED']
+              values: ['ACTIVE', 'ENDED']
               config:
                 severity: error

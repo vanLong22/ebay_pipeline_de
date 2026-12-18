@@ -6,7 +6,7 @@ models:
     columns:
       - name: seller_key
         description: "Khóa chính tự sinh bằng HASH cho người bán."
-        tests:
+        data_tests:
           - unique:
               config:
                 severity: error
@@ -21,7 +21,7 @@ models:
     columns:
       - name: condition_key
         description: "Khóa chính của tình trạng sản phẩm."
-        tests:
+        data_tests:
           - unique:
               config:
                 severity: error
@@ -34,7 +34,7 @@ models:
     columns:
       - name: category_key
         description: "Khóa chính của danh mục."
-        tests:
+        data_tests:
           - unique:
               config:
                 severity: error
@@ -46,7 +46,7 @@ models:
     description: "Date dimension."
     columns:
       - name: date_key
-        tests:
+        data_tests:
           - unique:
               config:
                 severity: error
@@ -59,7 +59,7 @@ models:
     columns:
       - name: listing_key
         description: "Khóa chính duy nhất của mỗi dòng sự kiện."
-        tests:
+        data_tests:
           - unique:
               config:
                 severity: error
@@ -67,70 +67,65 @@ models:
               config:
                 severity: error
       - name: item_id
-        tests:
+        data_tests:
           - not_null:
               config:
                 severity: error
       - name: listing_status
-        tests:
+        data_tests:
           - accepted_values:
-              arguments:
-                values: ['ACTIVE', 'ENDED', 'NOT_OBSERVED']
+              values: ['ACTIVE', 'ENDED', 'NOT_OBSERVED']
               config:
                 severity: error
       - name: is_present
-        tests:
+        data_tests:
           - not_null:
               config:
                 severity: error
       
       - name: seller_key
         description: "Khóa ngoại trỏ tới dim_seller."
-        tests:
+        data_tests:
           - not_null:
               config:
                 severity: error
           - relationships:
-              arguments:
-                to: ref('dim_seller')
-                field: seller_key
+              to: ref('dim_seller')
+              field: seller_key
               config:
                 severity: error
 
       - name: condition_key
         description: "Khóa ngoại trỏ tới dim_condition."
-        tests:
+        data_tests:
           - not_null:
               config:
                 severity: error
           - relationships:
-              arguments:
-                to: ref('dim_condition')
-                field: condition_key
+              to: ref('dim_condition')
+              field: condition_key
               config:
                 severity: error
 
       - name: category_key
         description: "Khóa ngoại trỏ tới dim_category."
-        tests:
+        data_tests:
           - not_null:
               config:
                 severity: error
           - relationships:
-              arguments:
-                to: ref('dim_category')
-                field: category_key
+              to: ref('dim_category')
+              field: category_key
               config:
                 severity: error
 
       - name: snapshot_date_key
-        tests:
+        data_tests:
           - not_null:
               config:
                 severity: error
           - relationships:
-              arguments:
-                to: ref('dim_date')
-                field: date_key
+              to: ref('dim_date')
+              field: date_key
               config:
                 severity: error
