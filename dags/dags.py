@@ -20,8 +20,8 @@ DBT_PROJECT_DIR = os.path.join(REPO_DIR, "jaffle_shop")
 DBT_PROFILES_DIR = DBT_PROJECT_DIR
 
 sys.path.append(REPO_DIR)
-from include.alerts import build_alert_events, format_slack_message, send_slack_message
-from include.ebay_ingest import scrape_all_ebay_categories, upload_parquet_partitioned_to_s3
+from include.alerts import build_alert_events, format_slack_message, send_slack_message  # noqa: E402
+from include.ebay_ingest import scrape_all_ebay_categories, upload_parquet_partitioned_to_s3  # noqa: E402
 
 DBT_TARGET = "dev"
 LOOKBACK_DAYS = 3

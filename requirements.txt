@@ -5,7 +5,7 @@ pyarrow==14.0.1
 requests==2.31.0
 astro-run-dag
 dbt-core==1.8.0
-dbt-snowflake==1.8.0
+dbt-snowflake==1.10.0
 snowflake-connector-python==3.7.1
 pytest>=7.0,<9.0
 ruff==0.14.10
