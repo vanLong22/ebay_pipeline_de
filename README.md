@@ -263,6 +263,8 @@ cd ddd
 
 Tạo file `.env` ở thư mục gốc với các biến mà `docker-compose.yml`, DAG và `include/ebay_ingest.py` đọc (eBay API, Snowflake, AWS). Đối chiếu tên biến trong mã nguồn; **không commit** token hay mật khẩu.
 
+Thêm `AIRFLOW_CONN_SNOWFLAKE_DEFAULT` vào `.env` cục bộ bằng Snowflake connection URI đã URL-encode; không đặt URI có thông tin xác thực trực tiếp trong `docker-compose.yml`.
+
 Cấu hình kết nối Snowflake cho dbt trong `jaffle_shop/profiles.yml` (target `dev`).
 
 Để bật cảnh báo Slack, cấu hình các biến môi trường cho Airflow (không commit webhook):
@@ -296,3 +298,26 @@ dbt run   --select ebay_data_json_expanded
 # Gold: fact + dimension + tests
 dbt build --select marts
 ```
+
+### 8.5. GitHub Actions và Snowflake deployment setup
+
+Workflow `.github/workflows/ci_pipeline.yml` lint trên pull request, build dbt models đã thay đổi cùng lineage cần thiết trong target `ci`, rồi chạy full `dbt build` với target `prod` sau khi merge vào `main`. PR từ fork chỉ chạy lint vì GitHub không cấp secrets cho fork và không nên dùng `pull_request_target` để cấp credentials cho code không tin cậy.
+
+Thiết lập thủ công trước khi bật workflow:
+
+1. Tạo database/schema riêng cho CI; cấp CI role quyền đọc Bronze/source và tạo/thay thế các models/seeds trong CI schema. Tạo repository secrets: `SNOWFLAKE_CI_ACCOUNT`, `SNOWFLAKE_CI_USER`, `SNOWFLAKE_CI_PRIVATE_KEY`, `SNOWFLAKE_CI_ROLE`, `SNOWFLAKE_CI_WAREHOUSE`, `SNOWFLAKE_CI_DATABASE`, `SNOWFLAKE_CI_SCHEMA`.
+2. Tạo GitHub Environment tên `production`, bật required reviewers/approval, rồi thêm environment secrets: `SNOWFLAKE_PROD_ACCOUNT`, `SNOWFLAKE_PROD_USER`, `SNOWFLAKE_PROD_PRIVATE_KEY`, `SNOWFLAKE_PROD_ROLE`, `SNOWFLAKE_PROD_WAREHOUSE`, `SNOWFLAKE_PROD_DATABASE`, `SNOWFLAKE_PROD_SCHEMA`. Dùng production role giới hạn quyền cần cho dbt; không dùng `ACCOUNTADMIN`.
+3. Chạy DDL tạo `EBAY_DB.OPS.DEPLOYMENTS` từ `jaffle_shop/macros/ops_audit.sql` bằng role được phép trên database prod. Đảm bảo prod role có quyền merge vào bảng này.
+4. Bật branch protection cho `main`, yêu cầu PR và CI checks thành công. Không cấp secrets Snowflake prod cho job pull request.
+5. Credential Snowflake cũ từng được commit trực tiếp trong Compose đã được chuyển sang tham chiếu `AIRFLOW_CONN_SNOWFLAKE_DEFAULT` trong `.env` local (`.env` không commit). Nếu credential cũ đã được push lên remote, rotate/revoke nó; xóa khỏi file hiện tại không xóa được khỏi Git history.
+
+### 8.6. Snowflake cost control setup
+
+SQL trong `snowflake/phase4_cost_control.sql` tạo resource monitor cho `COMPUTE_WH` với quota 70 credits/tháng và notify tại 75%/90%, đặt auto-suspend 60 giây, tạo `ops.cost_daily` và task chạy 06:00 UTC. Task upsert bốn ngày đã hoàn tất gần nhất mỗi ngày để cập nhật metering có thể tới trễ.
+
+Trước khi chạy SQL:
+
+1. Dùng `SHOW RESOURCE MONITORS` và `SHOW WAREHOUSES LIKE 'COMPUTE_WH'` để kiểm tra monitor/warehouse hiện có. Việc gán monitor mới thay thế monitor đang gắn với warehouse; auto-suspend 60 giây ảnh hưởng mọi workload dùng warehouse này.
+2. Xác nhận quota 70 credits/tháng là ngân sách mong muốn; `DO NOTIFY` không tự suspend warehouse. Snowflake gửi thông báo theo cấu hình user/admin notifications của account.
+3. Cấp resource-monitor setup cho account administrator. Cấp task owner role quyền đọc `SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY`, tạo task ở `EBAY_DB.OPS`, dùng `COMPUTE_WH`, và `EXECUTE TASK`. `ACCOUNT_USAGE` có thể trễ; task cập nhật rolling window để hấp thụ trễ dữ liệu.
+4. Chạy script trên đúng account/database, kiểm tra `SHOW TASKS IN SCHEMA EBAY_DB.OPS`, rồi kiểm tra dữ liệu mới trong `EBAY_DB.OPS.COST_DAILY`.

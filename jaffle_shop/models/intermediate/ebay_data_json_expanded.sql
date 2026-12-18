@@ -11,12 +11,12 @@ WITH source_data AS (
     SELECT *
     FROM {{ ref('ebay_data_cleaned') }}
     {% if is_incremental() %}
-    where load_date >= DATEADD(
-        day,
+    WHERE load_date >= DATEADD(
+        DAY,
         -{{ var('lookback_days', 3) }},
         TO_DATE('{{ var("start_date", run_started_at.strftime("%Y-%m-%d")) }}')
     )
-      and load_date <= TO_DATE(
+      AND load_date <= TO_DATE(
         '{{ var("end_date", run_started_at.strftime("%Y-%m-%d")) }}'
     )
     {% endif %}
@@ -90,7 +90,7 @@ SELECT
     p.BUYING_OPTIONS_JSON[2]::VARCHAR AS BUYING_OPTION_3,
 
     -- Shipping option đầu tiên (Đã được bảo vệ an toàn từ tầng Cleaned)
-    p.SHIPPING_OPTIONS_JSON[0]:shippingCost:value::NUMBER(12,2)
+    p.SHIPPING_OPTIONS_JSON[0]:shippingCost:value::NUMBER(12, 2)
         AS SHIPPING_COST_1,
 
     p.SHIPPING_OPTIONS_JSON[0]:shippingCost:currency::VARCHAR

@@ -25,9 +25,9 @@
 - [ ] Verify Power BI refresh runs after pipeline
 
 ## Phase 4 – Delivery, cost, performance
-- [ ] GitHub Actions: lint + dbt build (modified models) on PR; deploy on merge
-- [ ] ops.deployments records commit SHA
-- [ ] Snowflake resource monitor + auto-suspend + ops.cost_daily
+- [x] GitHub Actions workflow: lint + changed-model dbt build on PR; prod build/deploy on merge (manual setup pending)
+- [x] ops.deployments commit-SHA recording added (Snowflake DDL/setup pending)
+- [x] Cost-control SQL and daily metering task written (Snowflake setup/privileges pending)
 - [ ] Performance before/after measurements
 - [ ] (Optional) Terraform
 

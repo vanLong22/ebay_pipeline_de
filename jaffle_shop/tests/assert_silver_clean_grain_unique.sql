@@ -1,6 +1,8 @@
 {{ config(severity='error', tags=['silver_test']) }}
 
-select item_id, load_date
-from {{ ref('ebay_data_cleaned') }}
-group by item_id, load_date
-having count(*) > 1
+SELECT
+item_id,
+load_date
+FROM {{ ref('ebay_data_cleaned') }}
+GROUP BY item_id, load_date
+HAVING count(*) > 1

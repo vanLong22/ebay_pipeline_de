@@ -1,91 +1,91 @@
 {{ config(materialized='view') }}
 
-with raw_data as (
-    select * from {{ source('raw_ebay_bronze', 'raw_ebay_listings') }}
+WITH raw_data AS (
+    SELECT * FROM {{ source('raw_ebay_bronze', 'raw_ebay_listings') }}
 )
 
-select 
-    raw_data:itemId::string as item_id,
-    raw_data:title::string as title,
-    raw_data:price.value::float as price_value,
-    raw_data:price.currency::string as price_currency,
-    raw_data:seller.username::string as seller_username,
-    raw_data:seller.feedbackPercentage::float as seller_feedback_percentage,
-    raw_data:condition::string as condition_text,
-    raw_data:conditionId::int as condition_id,
-    raw_data:scraped_category_id::string as scraped_category_id,
-    raw_data:scraped_category_name::string as scraped_category_name,
-    raw_data:buyingOptions::string as buying_options,
-    raw_data:bidCount::int as bid_count,
-    raw_data:currentBidPrice.value::float as current_bid_price_value,
-    raw_data:marketingPrice.originalPrice.value::float as marketing_price_original_price_value,
+SELECT
+    raw_data:itemId::string AS item_id,
+    raw_data:title::string AS title,
+    raw_data:price.value::float AS price_value,
+    raw_data:price.currency::string AS price_currency,
+    raw_data:seller.username::string AS seller_username,
+    raw_data:seller.feedbackPercentage::float AS seller_feedback_percentage,
+    raw_data:condition::string AS condition_text,
+    raw_data:conditionId::int AS condition_id,
+    raw_data:scraped_category_id::string AS scraped_category_id,
+    raw_data:scraped_category_name::string AS scraped_category_name,
+    raw_data:buyingOptions::string AS buying_options,
+    raw_data:bidCount::int AS bid_count,
+    raw_data:currentBidPrice.value::float AS current_bid_price_value,
+    raw_data:marketingPrice.originalPrice.value::float AS marketing_price_original_price_value,
     CASE
         WHEN raw_data:marketingPrice.discountPercentage::float < 0 THEN 0.0
         WHEN raw_data:marketingPrice.discountPercentage::float > 100 THEN 100.0
         ELSE raw_data:marketingPrice.discountPercentage::float
-    END as marketing_price_discount_percentage,
-    raw_data:itemCreationDate::timestamp as item_creation_date,
-    raw_data:itemEndDate::timestamp as item_end_date,
-    raw_data:shippingOptions::string as shipping_options_raw,
-    raw_data:categories::string as categories_raw,
-    raw_data:legacyItemId::string as legacy_item_id,
+    END AS marketing_price_discount_percentage,
+    raw_data:itemCreationDate::timestamp AS item_creation_date,
+    raw_data:itemEndDate::timestamp AS item_end_date,
+    raw_data:shippingOptions::string AS shipping_options_raw,
+    raw_data:categories::string AS categories_raw,
+    raw_data:legacyItemId::string AS legacy_item_id,
     CASE
         WHEN UPPER(TRIM(raw_data:adultOnly::string)) IN ('TRUE', '1', 'YES', 'T')
             THEN 'TRUE'
         WHEN UPPER(TRIM(raw_data:adultOnly::string)) IN ('FALSE', '0', 'NO', 'F')
             THEN 'FALSE'
         ELSE NULLIF(TRIM(raw_data:adultOnly::string), '')
-    END as adult_only,
+    END AS adult_only,
 
     -- Additional discount fields
-    raw_data:marketingPrice.discountAmount.value::float as marketing_price_discount_amount_value,
-    raw_data:marketingPrice.priceTreatment::string as marketing_price_treatment,
+    raw_data:marketingPrice.discountAmount.value::float AS marketing_price_discount_amount_value,
+    raw_data:marketingPrice.priceTreatment::string AS marketing_price_treatment,
 
     -- Additional seller fields
     GREATEST(COALESCE(raw_data:seller.feedbackScore::int, 0), 0)
-        as seller_feedback_score,
-    raw_data:topRatedBuyingExperience::boolean as top_rated_buying_experience,
+        AS seller_feedback_score,
+    raw_data:topRatedBuyingExperience::boolean AS top_rated_buying_experience,
 
     -- Additional shipping fields
-    raw_data:itemLocation.country::string as item_location_country,
-    raw_data:itemLocation.postalCode::string as item_location_postal_code,
+    raw_data:itemLocation.country::string AS item_location_country,
+    raw_data:itemLocation.postalCode::string AS item_location_postal_code,
 
     -- Marketplace
-    raw_data:listingMarketplaceId::string as listing_marketplace_id,
+    raw_data:listingMarketplaceId::string AS listing_marketplace_id,
 
     -- Additional price fields
-    raw_data:price.convertedFromValue::float as price_converted_from_value,
-    raw_data:price.convertedFromCurrency::string as price_converted_from_currency,
+    raw_data:price.convertedFromValue::float AS price_converted_from_value,
+    raw_data:price.convertedFromCurrency::string AS price_converted_from_currency,
 
-    raw_data:currentBidPrice.currency::string as current_bid_price_currency,
+    raw_data:currentBidPrice.currency::string AS current_bid_price_currency,
     raw_data:currentBidPrice.convertedFromValue::float
-        as current_bid_price_converted_from_value,
+        AS current_bid_price_converted_from_value,
     raw_data:currentBidPrice.convertedFromCurrency::string
-        as current_bid_price_converted_from_currency,
+        AS current_bid_price_converted_from_currency,
 
     -- Product URL and identification
-    raw_data:itemHref::string as item_href,
-    raw_data:itemWebUrl::string as item_web_url,
-    raw_data:epid::string as epid,
+    raw_data:itemHref::string AS item_href,
+    raw_data:itemWebUrl::string AS item_web_url,
+    raw_data:epid::string AS epid,
 
     -- Product images
-    raw_data:image.imageUrl::string as image_url,
-    raw_data:thumbnailImages::string as thumbnail_images_raw,
-    raw_data:additionalImages::string as additional_images_raw,
+    raw_data:image.imageUrl::string AS image_url,
+    raw_data:thumbnailImages::string AS thumbnail_images_raw,
+    raw_data:additionalImages::string AS additional_images_raw,
 
     -- Category details
-    raw_data:leafCategoryIds::string as leaf_category_ids_raw,
+    raw_data:leafCategoryIds::string AS leaf_category_ids_raw,
 
     -- Product variations
-    raw_data:itemGroupHref::string as item_group_href,
-    raw_data:itemGroupType::string as item_group_type,
+    raw_data:itemGroupHref::string AS item_group_href,
+    raw_data:itemGroupType::string AS item_group_type,
 
     -- Additional listing attributes
-    raw_data:itemOriginDate::timestamp as item_origin_date,
-    raw_data:availableCoupons::boolean as available_coupons,
-    raw_data:priorityListing::boolean as priority_listing,
-    raw_data:priceDisplayCondition::string as price_display_condition,
-    raw_data:pickupOptions::string as pickup_options_raw,
+    raw_data:itemOriginDate::timestamp AS item_origin_date,
+    raw_data:availableCoupons::boolean AS available_coupons,
+    raw_data:priorityListing::boolean AS priority_listing,
+    raw_data:priceDisplayCondition::string AS price_display_condition,
+    raw_data:pickupOptions::string AS pickup_options_raw,
 
     source_file,
     run_id,
@@ -111,10 +111,10 @@ select
             )
         ),
         to_date(load_timestamp)
-    ) as load_date
+    ) AS load_date
 
-from raw_data
-qualify row_number() over (
-    partition by raw_data:itemId::string, load_date
-    order by loaded_at desc, load_timestamp desc, source_file desc
+FROM raw_data
+QUALIFY row_number() OVER (
+    PARTITION BY raw_data:itemId::string, load_date
+    ORDER BY loaded_at DESC, load_timestamp DESC, source_file DESC
 ) = 1

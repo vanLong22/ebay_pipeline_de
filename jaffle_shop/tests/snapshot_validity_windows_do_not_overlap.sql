@@ -1,17 +1,17 @@
 {{ config(severity='error', tags=['snapshot_test']) }}
 
-with validity_windows as (
-    select
+WITH validity_windows AS (
+    SELECT
         item_id,
         dbt_valid_from,
         dbt_valid_to,
-        lead(dbt_valid_from) over (
-            partition by item_id
-            order by dbt_valid_from
-        ) as next_valid_from
-    from {{ ref('ebay_listing_snapshot') }}
+        lead(dbt_valid_from) OVER (
+            PARTITION BY item_id
+            ORDER BY dbt_valid_from
+        ) AS next_valid_from
+    FROM {{ ref('ebay_listing_snapshot') }}
 )
-select *
-from validity_windows
-where next_valid_from is not null
-  and (dbt_valid_to is null or dbt_valid_to > next_valid_from)
+SELECT *
+FROM validity_windows
+WHERE next_valid_from IS NOT null
+  AND (dbt_valid_to IS null OR dbt_valid_to > next_valid_from)

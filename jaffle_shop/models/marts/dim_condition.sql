@@ -12,7 +12,7 @@ deduplicated_conditions AS (
         condition_id,
         condition_name,
         -- Dùng ROW_NUMBER để lọc bỏ hoàn toàn các dòng trùng lặp phát sinh nếu có
-        ROW_NUMBER() OVER (PARTITION BY condition_id ORDER BY condition_name) as rn
+        ROW_NUMBER() OVER (PARTITION BY condition_id ORDER BY condition_name) AS rn
     FROM raw_conditions
 )
 

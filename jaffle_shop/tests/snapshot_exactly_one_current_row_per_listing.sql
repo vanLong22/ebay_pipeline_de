@@ -1,20 +1,20 @@
 {{ config(severity='error', tags=['snapshot_test']) }}
 
-with known_listings as (
-    select distinct item_id
-    from {{ ref('ebay_data_cleaned') }}
+WITH known_listings AS (
+    SELECT DISTINCT item_id
+    FROM {{ ref('ebay_data_cleaned') }}
 ),
-current_snapshot_rows as (
-    select
+current_snapshot_rows AS (
+    SELECT
         item_id,
-        coalesce(count_if(dbt_valid_to is null), 0) as current_row_count
-    from {{ ref('ebay_listing_snapshot') }}
-    group by item_id
+        coalesce(count_if(dbt_valid_to IS null), 0) AS current_row_count
+    FROM {{ ref('ebay_listing_snapshot') }}
+    GROUP BY item_id
 )
-select
+SELECT
     known.item_id,
-    coalesce(snapshot.current_row_count, 0) as current_row_count
-from known_listings as known
-left join current_snapshot_rows as snapshot
-    on known.item_id = snapshot.item_id
-where coalesce(snapshot.current_row_count, 0) <> 1
+    coalesce(snapshot.current_row_count, 0) AS current_row_count
+FROM known_listings AS known
+LEFT JOIN current_snapshot_rows AS snapshot
+    ON known.item_id = snapshot.item_id
+WHERE coalesce(snapshot.current_row_count, 0) <> 1
