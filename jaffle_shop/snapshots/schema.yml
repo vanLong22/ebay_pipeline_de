@@ -1,0 +1,108 @@
+version: 2
+
+snapshots:
+  - name: ebay_listing_snapshot
+    description: "Lịch sử SCD2 của listing, theo dõi giá và trạng thái, đồng thời ghi nhận lần quan sát vắng mặt."
+    columns:
+      - name: item_id
+        description: "Mã listing eBay và khóa duy nhất của snapshot."
+      - name: title
+        description: "Tiêu đề listing do người bán cung cấp."
+      - name: legacy_item_id
+        description: "Mã listing dạng legacy do eBay trả về."
+      - name: price_value
+        description: "Giá hiện tại dạng số theo tiền tệ nguồn."
+      - name: price_currency
+        description: "Mã tiền tệ của giá hiện tại."
+      - name: price_converted_from_value
+        description: "Giá trước chuyển đổi tiền tệ do eBay cung cấp, nếu có."
+      - name: price_converted_from_currency
+        description: "Mã tiền tệ trước chuyển đổi do eBay cung cấp, nếu có."
+      - name: seller_username
+        description: "Tên tài khoản người bán trên eBay."
+      - name: seller_feedback_percentage
+        description: "Tỷ lệ phản hồi tích cực của người bán, theo phần trăm."
+      - name: seller_feedback_score
+        description: "Điểm phản hồi người bán đã chuẩn hóa."
+      - name: top_rated_buying_experience
+        description: "Cờ eBay cho biết listing có trải nghiệm mua hàng Top Rated hay không."
+      - name: condition_text
+        description: "Mô tả tình trạng sản phẩm dạng văn bản."
+      - name: condition_id
+        description: "Mã tình trạng sản phẩm do eBay cung cấp."
+      - name: scraped_category_id
+        description: "Mã danh mục được dùng để quét listing trong lần gọi API."
+      - name: scraped_category_name
+        description: "Tên danh mục được dùng để quét listing trong lần gọi API."
+      - name: leaf_category_ids_raw
+        description: "Danh sách mã danh mục leaf dạng thô từ payload API."
+      - name: categories_raw
+        description: "Danh sách danh mục listing thô từ payload API."
+      - name: buying_options
+        description: "Các hình thức mua hàng thô từ API."
+      - name: bid_count
+        description: "Số lượt đặt giá của listing đấu giá, nếu có."
+      - name: current_bid_price_value
+        description: "Mức giá đặt hiện tại dạng số cho listing đấu giá."
+      - name: current_bid_price_currency
+        description: "Mã tiền tệ của mức giá đấu hiện tại."
+      - name: current_bid_price_converted_from_value
+        description: "Giá đấu ban đầu trước chuyển đổi tiền tệ, nếu có."
+      - name: current_bid_price_converted_from_currency
+        description: "Mã tiền tệ ban đầu của giá đấu trước chuyển đổi."
+      - name: marketing_price_original_price_value
+        description: "Giá gốc trước ưu đãi do eBay trả về."
+      - name: marketing_price_discount_amount_value
+        description: "Số tiền giảm giá do eBay trả về."
+      - name: marketing_price_treatment
+        description: "Loại hoặc cách hiển thị ưu đãi giá theo API eBay."
+      - name: marketing_price_discount_percentage
+        description: "Phần trăm giảm giá đã chuẩn hóa trong khoảng 0–100."
+      - name: expected_clean_price
+        description: "Giá kỳ vọng tính từ giá gốc và phần trăm giảm giá khi đủ điều kiện; nếu không dùng giá hiện tại."
+      - name: shipping_options_raw
+        description: "Các lựa chọn vận chuyển thô; NULL hoặc chuỗi rỗng được chuẩn hóa thành []."
+      - name: item_location_country
+        description: "Mã quốc gia nơi listing được đặt."
+      - name: item_location_postal_code
+        description: "Mã bưu chính nơi listing được đặt."
+      - name: pickup_options_raw
+        description: "Các lựa chọn nhận hàng trực tiếp thô từ payload API."
+      - name: is_adult_only
+        description: "Cờ adult-only đã chuẩn hóa thành BOOLEAN."
+      - name: available_coupons
+        description: "Cờ cho biết listing có coupon khả dụng hay không."
+      - name: priority_listing
+        description: "Cờ listing ưu tiên do eBay API cung cấp."
+      - name: price_display_condition
+        description: "Điều kiện hiển thị giá do eBay API cung cấp."
+      - name: item_origin_date
+        description: "Ngày gốc của listing do trường itemOriginDate cung cấp."
+      - name: item_creation_date
+        description: "Thời điểm tạo listing do eBay API cung cấp."
+      - name: item_end_date
+        description: "Thời điểm kết thúc listing do eBay API cung cấp, nếu có."
+      - name: source_file
+        description: "Đường dẫn file Parquet trên S3 chứa quan sát này."
+      - name: run_id
+        description: "Mã lần chạy pipeline đã nạp quan sát này."
+      - name: loaded_at
+        description: "Thời điểm nạp bản ghi vào Bronze."
+      - name: load_timestamp
+        description: "Timestamp dùng để xếp thứ tự quan sát."
+      - name: load_date
+        description: "Ngày của quan sát, lấy từ phân vùng S3 hoặc load_timestamp."
+      - name: is_present
+        description: "TRUE nếu listing xuất hiện trong lần quan sát; FALSE nếu snapshot ghi nhận listing vắng."
+      - name: listing_status
+        description: "ACTIVE, ENDED hoặc NOT_OBSERVED theo dữ liệu quan sát."
+      - name: silver_cleansed_at
+        description: "Thời điểm model làm sạch tạo bản ghi Silver."
+      - name: dbt_scd_id
+        description: "Mã phiên bản duy nhất do dbt snapshot tạo."
+      - name: dbt_updated_at
+        description: "Thời điểm dbt ghi nhận phiên bản snapshot này."
+      - name: dbt_valid_from
+        description: "Thời điểm bắt đầu hiệu lực của phiên bản SCD2."
+      - name: dbt_valid_to
+        description: "Thời điểm kết thúc hiệu lực; NULL khi phiên bản hiện hành."

@@ -1,0 +1,18 @@
+version: 2
+
+models:
+  - name: dq_check
+    description: "Các chỉ số và trạng thái kiểm tra chất lượng dữ liệu theo từng quy tắc."
+    columns:
+      - name: check_id
+        description: "Mã định danh ổn định của quy tắc kiểm tra chất lượng."
+      - name: check_name
+        description: "Tên ngắn mô tả quy tắc chất lượng."
+      - name: metric_value
+        description: "Giá trị đo được; số dòng cho DQ-01 và tỷ lệ phần trăm cho các quy tắc còn lại."
+      - name: status
+        description: "Kết quả của quy tắc: PASS, WARN hoặc FAIL."
+      - name: message
+        description: "Diễn giải loại bất thường mà quy tắc kiểm tra."
+      - name: checked_at
+        description: "Thời điểm model tạo kết quả kiểm tra."

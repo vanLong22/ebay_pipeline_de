@@ -1,0 +1,138 @@
+version: 2
+
+models:
+  - name: ebay_data_json_expanded
+    description: "Silver listing đã phân rã các trường JSON về danh mục, hình thức mua và vận chuyển."
+    columns:
+      - name: item_id
+        description: "Mã listing eBay."
+      - name: title
+        description: "Tiêu đề listing do người bán cung cấp."
+      - name: legacy_item_id
+        description: "Mã listing dạng legacy do eBay trả về."
+      - name: price_value
+        description: "Giá hiện tại dạng số theo tiền tệ nguồn."
+      - name: price_currency
+        description: "Mã tiền tệ của giá hiện tại."
+      - name: price_converted_from_value
+        description: "Giá trước chuyển đổi tiền tệ do eBay cung cấp, nếu có."
+      - name: price_converted_from_currency
+        description: "Mã tiền tệ trước chuyển đổi do eBay cung cấp, nếu có."
+      - name: seller_username
+        description: "Tên tài khoản người bán trên eBay."
+      - name: seller_feedback_percentage
+        description: "Tỷ lệ phản hồi tích cực của người bán, theo phần trăm."
+      - name: seller_feedback_score
+        description: "Điểm phản hồi người bán đã chuẩn hóa."
+      - name: top_rated_buying_experience
+        description: "Cờ eBay cho biết listing có trải nghiệm mua hàng Top Rated hay không."
+      - name: condition_text
+        description: "Mô tả tình trạng sản phẩm dạng văn bản."
+      - name: condition_id
+        description: "Mã tình trạng sản phẩm do eBay cung cấp."
+      - name: scraped_category_id
+        description: "Mã danh mục được dùng để quét listing trong lần gọi API."
+      - name: scraped_category_name
+        description: "Tên danh mục được dùng để quét listing trong lần gọi API."
+      - name: bid_count
+        description: "Số lượt đặt giá của listing đấu giá, nếu có."
+      - name: current_bid_price_value
+        description: "Mức giá đặt hiện tại dạng số cho listing đấu giá."
+      - name: current_bid_price_currency
+        description: "Mã tiền tệ của mức giá đấu hiện tại."
+      - name: current_bid_price_converted_from_value
+        description: "Giá đấu ban đầu trước chuyển đổi tiền tệ, nếu có."
+      - name: current_bid_price_converted_from_currency
+        description: "Mã tiền tệ ban đầu của giá đấu trước chuyển đổi."
+      - name: marketing_price_original_price_value
+        description: "Giá gốc trước ưu đãi do eBay trả về."
+      - name: marketing_price_discount_amount_value
+        description: "Số tiền giảm giá do eBay trả về."
+      - name: marketing_price_treatment
+        description: "Loại hoặc cách hiển thị ưu đãi giá theo API eBay."
+      - name: marketing_price_discount_percentage
+        description: "Phần trăm giảm giá đã chuẩn hóa trong khoảng 0–100."
+      - name: expected_clean_price
+        description: "Giá kỳ vọng tính từ giá gốc và phần trăm giảm giá khi đủ điều kiện; nếu không dùng giá hiện tại."
+      - name: item_location_country
+        description: "Mã quốc gia nơi listing được đặt."
+      - name: item_location_postal_code
+        description: "Mã bưu chính nơi listing được đặt."
+      - name: pickup_options_raw
+        description: "Các lựa chọn nhận hàng trực tiếp thô từ payload API."
+      - name: is_adult_only
+        description: "Cờ adult-only đã chuẩn hóa thành BOOLEAN."
+      - name: available_coupons
+        description: "Cờ cho biết listing có coupon khả dụng hay không."
+      - name: priority_listing
+        description: "Cờ listing ưu tiên do eBay API cung cấp."
+      - name: price_display_condition
+        description: "Điều kiện hiển thị giá do eBay API cung cấp."
+      - name: item_origin_date
+        description: "Ngày gốc của listing do trường itemOriginDate cung cấp."
+      - name: item_creation_date
+        description: "Thời điểm tạo listing do eBay API cung cấp."
+      - name: item_end_date
+        description: "Thời điểm kết thúc listing do eBay API cung cấp, nếu có."
+      - name: source_file
+        description: "Đường dẫn file Parquet trên S3 chứa quan sát này."
+      - name: run_id
+        description: "Mã lần chạy pipeline đã nạp quan sát này."
+      - name: loaded_at
+        description: "Thời điểm nạp bản ghi vào Bronze."
+      - name: load_timestamp
+        description: "Timestamp dùng để xếp thứ tự quan sát."
+      - name: load_date
+        description: "Ngày của quan sát, lấy từ phân vùng S3 hoặc load_timestamp."
+      - name: is_present
+        description: "Cờ cho biết listing được quan sát trong nguồn; model cleaned hiện đặt TRUE."
+      - name: listing_status
+        description: "Trạng thái suy ra từ ngày kết thúc listing so với load_date."
+      - name: silver_cleansed_at
+        description: "Thời điểm model làm sạch tạo bản ghi Silver."
+      - name: leaf_category_id_1
+        description: "Mã danh mục leaf ở vị trí đầu tiên trong mảng leafCategoryIds."
+      - name: leaf_category_id_2
+        description: "Mã danh mục leaf ở vị trí thứ hai trong mảng leafCategoryIds."
+      - name: leaf_category_id_3
+        description: "Mã danh mục leaf ở vị trí thứ ba trong mảng leafCategoryIds."
+      - name: category_1_id
+        description: "Mã danh mục ở vị trí đầu tiên trong mảng categories của listing."
+      - name: category_1_name
+        description: "Tên danh mục ở vị trí đầu tiên trong mảng categories của listing."
+      - name: category_2_id
+        description: "Mã danh mục ở vị trí thứ hai trong mảng categories của listing."
+      - name: category_2_name
+        description: "Tên danh mục ở vị trí thứ hai trong mảng categories của listing."
+      - name: category_3_id
+        description: "Mã danh mục ở vị trí thứ ba trong mảng categories của listing."
+      - name: category_3_name
+        description: "Tên danh mục ở vị trí thứ ba trong mảng categories của listing."
+      - name: category_4_id
+        description: "Mã danh mục ở vị trí thứ tư trong mảng categories của listing."
+      - name: category_4_name
+        description: "Tên danh mục ở vị trí thứ tư trong mảng categories của listing."
+      - name: buying_option_1
+        description: "Hình thức mua ở vị trí đầu tiên trong danh sách buyingOptions."
+      - name: buying_option_2
+        description: "Hình thức mua ở vị trí thứ hai trong danh sách buyingOptions."
+      - name: buying_option_3
+        description: "Hình thức mua ở vị trí thứ ba trong danh sách buyingOptions."
+      - name: shipping_cost_1
+        description: "Chi phí vận chuyển của lựa chọn đầu tiên, nếu có."
+      - name: shipping_currency_1
+        description: "Mã tiền tệ của chi phí vận chuyển đầu tiên."
+      - name: shipping_cost_type_1
+        description: "Loại tính phí vận chuyển của lựa chọn đầu tiên."
+      - name: min_estimated_delivery_1
+        description: "Thời điểm giao hàng ước tính sớm nhất của lựa chọn đầu tiên."
+      - name: max_estimated_delivery_1
+        description: "Thời điểm giao hàng ước tính muộn nhất của lựa chọn đầu tiên."
+      - name: leaf_category_ids_json_parse_failed
+        description: "TRUE khi leaf_category_ids_raw có dữ liệu nhưng không parse được JSON."
+      - name: categories_json_parse_failed
+        description: "TRUE khi categories_raw có dữ liệu nhưng không parse được JSON."
+      - name: buying_options_json_parse_failed
+        description: "TRUE khi buying_options có dữ liệu nhưng không parse được JSON."
+      - name: shipping_options_json_parse_failed
+        description: "TRUE khi shipping_options_raw có dữ liệu nhưng không parse được JSON."

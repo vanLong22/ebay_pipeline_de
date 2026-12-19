@@ -36,17 +36,18 @@
 - **Reason:** Test failures become auditable and block dependent outputs, while warnings remain visible without silently failing the pipeline. Merge keys make task retries idempotent.
 - **Trade-off:** `ops.dq_results` must have the additive columns in `jaffle_shop/macros/ops_audit.sql`. `publish` is a success gate/log only until an external destination is configured.
 
-## Phase 3 alerts
+## Alerts
 
 - **Decision:** Send Slack alerts for pipeline failures, source freshness/row-count drops, and daily warehouse credits above 2. Trigger the row-count alert only when Bronze rows for the selected end date are more than 25% below the preceding date. Read the webhook and thresholds from environment variables, with `SLACK_WEBHOOK_URL`, `ROW_COUNT_DROP_THRESHOLD_PERCENT`, and `DAILY_CREDITS_THRESHOLD` names.
 - **Reason:** The thresholds and Slack delivery were selected for Phase 3; freshness breaches reuse the source freshness results already persisted to `ops.dq_results`. Credit totals come from `SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY` for the configured Snowflake warehouse.
 - **Trade-off:** The Airflow Snowflake role needs access to `SNOWFLAKE.ACCOUNT_USAGE`; usage data can lag, so the daily credit total is the available total at notification time. An additive `ops.alert_deliveries` table deduplicates each alert type per run; once an attempt is recorded, a task retry will not resend it, even if Slack did not acknowledge the first attempt.
 
-## Phase 4 CI/CD and cost tracking
+## CI/CD and cost tracking
 
 - **Decision:** Use GitHub Actions to lint on pull requests, build changed dbt resources in a dedicated CI target with a base-branch manifest, and build prod only after merge to `main` behind the protected `production` environment. Record the deployed SHA in `ops.deployments`. Exclude invalid fixture seed/test from prod builds.
 - **Reason:** CI and production use separate credentials, roles, databases/schemas, and GitHub environments; pull-request jobs never receive production secrets. The existing dbt project pins dbt 1.8, so generic-test YAML uses the compatible argument layout.
 - **Trade-off:** dbt CI requires an internal PR and an isolated Snowflake CI schema/role; fork PRs receive lint only. Production deploy requires one-time `ops.deployments` setup and protected environment secrets/approval.
+
 - **Decision:** Monitor `COMPUTE_WH` with a 70-credit monthly resource monitor notifying at 75% and 90%, set auto-suspend to 60 seconds, and merge daily warehouse metering into `ops.cost_daily`.
 - **Reason:** The quota and warehouse were supplied for Phase 4. The scheduled task refreshes the last four completed UTC dates to account for `ACCOUNT_USAGE` latency.
 - **Trade-off:** Applying the monitor replaces any monitor already assigned to `COMPUTE_WH`; auto-suspend changes behavior for all workloads on that warehouse. Snowflake account usage and task permissions must be configured manually, and the task's warehouse consumes credits too.
