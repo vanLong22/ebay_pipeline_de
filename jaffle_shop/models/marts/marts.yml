@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: dim_seller
-    description: "Bảng chiều chứa thông tin chi tiết về người bán trên eBay."
+    description: "Bảng chiều người bán với thông tin phản hồi mới nhất trong dữ liệu Silver."
     columns:
       - name: seller_key
         description: "Khóa chính tự sinh bằng HASH cho người bán."
@@ -15,9 +15,13 @@ models:
                 severity: error
       - name: seller_username
         description: "Tên tài khoản người bán."
+      - name: seller_feedback_percentage
+        description: "Tỷ lệ phản hồi tích cực mới nhất của người bán, theo phần trăm."
+      - name: seller_feedback_score
+        description: "Điểm phản hồi mới nhất của người bán."
 
   - name: dim_condition
-    description: "Bảng chiều chứa các loại tình trạng hàng hóa."
+    description: "Bảng chiều các tình trạng sản phẩm quan sát được trên eBay."
     columns:
       - name: condition_key
         description: "Khóa chính của tình trạng sản phẩm."
@@ -28,9 +32,13 @@ models:
           - not_null:
               config:
                 severity: error
+      - name: condition_id
+        description: "Mã tình trạng eBay; -1 đại diện cho mã NULL trong nguồn."
+      - name: condition_name
+        description: "Tên tình trạng từ eBay; Unknown dùng khi văn bản nguồn thiếu."
 
   - name: dim_category
-    description: "Bảng chiều phân cấp danh mục sản phẩm."
+    description: "Bảng chiều cho danh mục dùng để quét listing qua eBay API."
     columns:
       - name: category_key
         description: "Khóa chính của danh mục."
@@ -41,11 +49,16 @@ models:
           - not_null:
               config:
                 severity: error
+      - name: category_l1_id
+        description: "Mã danh mục được dùng làm bộ lọc khi quét listing; không phải category leaf."
+      - name: category_l1_name
+        description: "Tên danh mục được dùng làm bộ lọc khi quét listing."
 
   - name: dim_date
-    description: "Date dimension."
+    description: "Bảng lịch ngày dương lịch được sinh liên tục từ 2000 đến hết năm 2032."
     columns:
       - name: date_key
+        description: "Khóa ngày dạng YYYYMMDD."
         data_tests:
           - unique:
               config:
@@ -53,12 +66,32 @@ models:
           - not_null:
               config:
                 severity: error
+      - name: full_date
+        description: "Ngày lịch đầy đủ."
+      - name: day_of_month
+        description: "Ngày trong tháng."
+      - name: day_of_week_number
+        description: "Mã thứ trong tuần theo EXTRACT(DAYOFWEEK) của Snowflake."
+      - name: day_of_week_name
+        description: "Tên thứ trong tuần theo DAYNAME của Snowflake."
+      - name: is_weekend
+        description: "TRUE khi mã thứ do Snowflake trả về là 0 hoặc 6."
+      - name: week_of_year
+        description: "Số tuần trong năm theo EXTRACT(WEEK) của Snowflake và thiết lập session."
+      - name: month_number
+        description: "Tháng trong năm dạng số từ 1 đến 12."
+      - name: month_name
+        description: "Tên tháng theo MONTHNAME của Snowflake."
+      - name: quarter
+        description: "Quý dương lịch từ 1 đến 4."
+      - name: year
+        description: "Năm dương lịch."
 
   - name: fact_listing
-    description: "Bảng sự kiện ghi nhận thông tin tin đăng theo từng lần snapshot."
+    description: "Bảng fact lưu từng phiên bản listing theo khoảng hiệu lực SCD2."
     columns:
       - name: listing_key
-        description: "Khóa chính duy nhất của mỗi dòng sự kiện."
+        description: "Khóa HASH từ item_id và dbt_valid_from, duy nhất cho mỗi phiên bản listing."
         data_tests:
           - unique:
               config:
@@ -67,48 +100,13 @@ models:
               config:
                 severity: error
       - name: item_id
+        description: "Mã listing eBay."
         data_tests:
           - not_null:
               config:
                 severity: error
-      - name: listing_status
-        data_tests:
-          - accepted_values:
-              values: ['ACTIVE', 'ENDED', 'NOT_OBSERVED']
-              config:
-                severity: error
-      - name: is_present
-        data_tests:
-          - not_null:
-              config:
-                severity: error
-      
-      - name: seller_key
-        description: "Khóa ngoại trỏ tới dim_seller."
-        data_tests:
-          - not_null:
-              config:
-                severity: error
-          - relationships:
-              to: ref('dim_seller')
-              field: seller_key
-              config:
-                severity: error
-
-      - name: condition_key
-        description: "Khóa ngoại trỏ tới dim_condition."
-        data_tests:
-          - not_null:
-              config:
-                severity: error
-          - relationships:
-              to: ref('dim_condition')
-              field: condition_key
-              config:
-                severity: error
-
       - name: category_key
-        description: "Khóa ngoại trỏ tới dim_category."
+        description: "Khóa ngoại tới danh mục dùng để quét listing."
         data_tests:
           - not_null:
               config:
@@ -118,8 +116,32 @@ models:
               field: category_key
               config:
                 severity: error
-
+      - name: condition_key
+        description: "Khóa ngoại tới dim_condition."
+        data_tests:
+          - not_null:
+              config:
+                severity: error
+          - relationships:
+              to: ref('dim_condition')
+              field: condition_key
+              config:
+                severity: error
+      - name: seller_key
+        description: "Khóa ngoại tới dim_seller."
+        data_tests:
+          - not_null:
+              config:
+                severity: error
+          - relationships:
+              to: ref('dim_seller')
+              field: seller_key
+              config:
+                severity: error
+      - name: creation_date_key
+        description: "Khóa ngày YYYYMMDD từ ngày tạo listing; 19700101 là giá trị dự phòng khi thiếu ngày."
       - name: snapshot_date_key
+        description: "Khóa ngày YYYYMMDD từ thời điểm bắt đầu phiên bản snapshot."
         data_tests:
           - not_null:
               config:
@@ -129,3 +151,30 @@ models:
               field: date_key
               config:
                 severity: error
+      - name: price
+        description: "Giá trị số của listing theo tiền tệ nguồn; fact hiện không lưu mã tiền tệ."
+      - name: original_price
+        description: "Giá gốc trước ưu đãi theo tiền tệ nguồn; fact hiện không lưu mã tiền tệ."
+      - name: discount_pct
+        description: "Phần trăm giảm giá của listing."
+      - name: listing_status
+        description: "ACTIVE, ENDED hoặc NOT_OBSERVED; NOT_OBSERVED biểu thị listing vắng trong lần quan sát."
+        data_tests:
+          - accepted_values:
+              values: ['ACTIVE', 'ENDED', 'NOT_OBSERVED']
+              config:
+                severity: error
+      - name: is_present
+        description: "TRUE nếu listing hiện diện trong quan sát; FALSE nếu được tạo từ lần vắng mặt."
+        data_tests:
+          - not_null:
+              config:
+                severity: error
+      - name: valid_from
+        description: "Thời điểm bắt đầu hiệu lực của phiên bản listing trong snapshot."
+      - name: valid_to
+        description: "Thời điểm kết thúc hiệu lực; NULL nếu đây là phiên bản hiện hành."
+      - name: loaded_at
+        description: "Thời điểm bản ghi nguồn được nạp vào Bronze."
+      - name: is_discounted
+        description: "TRUE khi discount_pct lớn hơn 0."

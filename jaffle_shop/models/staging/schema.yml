@@ -2,12 +2,12 @@ version: 2
 
 sources:
   - name: raw_ebay_bronze
-    description: "Raw eBay data in Bronze."
+    description: "Bảng Bronze lưu các quan sát listing thô đã nạp từ Parquet trên S3."
     database: "{{ env_var('EBAY_BRONZE_DATABASE', 'EBAY_DB') }}"
     schema: "{{ env_var('EBAY_BRONZE_SCHEMA', 'BRONZE') }}"
     tables:
       - name: raw_ebay_listings
-        description: "Raw listing observations loaded from S3."
+        description: "Một dòng cho mỗi quan sát listing thô được nạp từ một file S3."
         config:
           loaded_at_field: loaded_at
           freshness:
@@ -19,6 +19,7 @@ sources:
               period: day
         columns:
           - name: raw_data
+            description: "Payload JSON VARIANT nhận từ eBay API."
             data_tests:
               - not_null:
                   config:
@@ -27,36 +28,70 @@ sources:
                   key: itemId
                   config:
                     severity: error
+          - name: src_file_name
+            description: "Tên file nguồn được lưu cùng bản ghi Bronze."
+          - name: run_id
+            description: "Mã lần chạy Airflow đã nạp bản ghi này."
+          - name: source_file
+            description: "Đường dẫn file Parquet trên S3 dùng để nạp bản ghi."
+          - name: loaded_at
+            description: "Thời điểm bản ghi được nạp vào Snowflake Bronze."
+          - name: load_timestamp
+            description: "Timestamp dùng để xác định thời điểm xử lý bản ghi."
 
 models:
   - name: stg_ebay_raw
     description: "Typed raw listing observations, deduplicated by listing and load date."
     columns:
       - name: item_id
+        description: "Mã listing eBay lấy từ itemId trong payload."
         data_tests:
           - not_null:
               config:
                 severity: error
-      - name: load_date
-        data_tests:
-          - not_null:
-              config:
-                severity: error
-      - name: legacy_item_id
-        data_tests:
-          - not_null:
-              config:
-                severity: error
+      - name: title
+        description: "Tiêu đề listing do người bán cung cấp."
       - name: price_value
+        description: "Giá hiện tại dạng số theo đơn vị tiền tệ của listing."
         data_tests:
           - not_null:
               config:
                 severity: error
+          - check_greater_than_or_equal:
+              value: 0
+              config:
+                severity: warn
+      - name: price_currency
+        description: "Mã tiền tệ của price_value do eBay API trả về."
+      - name: seller_username
+        description: "Tên tài khoản người bán trên eBay."
+      - name: seller_feedback_percentage
+        description: "Tỷ lệ phản hồi tích cực của người bán, theo phần trăm."
+        data_tests:
+          - check_between:
+              min_val: 0
+              max_val: 100
+              config:
+                severity: warn
+      - name: condition_text
+        description: "Mô tả tình trạng sản phẩm dạng văn bản từ eBay."
+      - name: condition_id
+        description: "Mã tình trạng sản phẩm do eBay cung cấp."
+      - name: scraped_category_id
+        description: "Mã danh mục được dùng để quét listing trong lần gọi API."
+      - name: scraped_category_name
+        description: "Tên danh mục được dùng để quét listing trong lần gọi API."
+      - name: buying_options
+        description: "Các hình thức mua hàng thô do API trả về, được biểu diễn dạng chuỗi."
+      - name: bid_count
+        description: "Số lượt đặt giá của listing đấu giá, nếu có."
+        data_tests:
           - check_greater_than_or_equal:
               value: 0
               config:
                 severity: warn
       - name: current_bid_price_value
+        description: "Mức giá đặt hiện tại dạng số cho listing đấu giá, nếu có."
         data_tests:
           - not_null:
               config:
@@ -65,61 +100,221 @@ models:
               value: 0
               config:
                 severity: warn
+      - name: current_bid_price_currency
+        description: "Mã tiền tệ của mức giá đấu hiện tại."
+      - name: current_bid_price_converted_from_value
+        description: "Giá đấu ban đầu trước chuyển đổi tiền tệ, nếu eBay cung cấp."
+      - name: current_bid_price_converted_from_currency
+        description: "Mã tiền tệ ban đầu của giá đấu trước chuyển đổi."
+      - name: marketing_price_original_price_value
+        description: "Giá gốc trước ưu đãi do eBay trả về."
+      - name: marketing_price_discount_amount_value
+        description: "Số tiền giảm giá do eBay trả về."
+      - name: marketing_price_treatment
+        description: "Loại hoặc cách hiển thị ưu đãi giá theo API eBay."
       - name: marketing_price_discount_percentage
+        description: "Phần trăm giảm giá; giá trị âm hoặc trên 100 được chặn về biên hợp lệ."
         data_tests:
           - check_between:
               min_val: 0
               max_val: 100
               config:
                 severity: warn
-      - name: seller_feedback_percentage
+      - name: item_creation_date
+        description: "Thời điểm tạo listing do eBay API cung cấp."
+      - name: item_end_date
+        description: "Thời điểm kết thúc listing do eBay API cung cấp, nếu có."
+      - name: item_origin_date
+        description: "Ngày gốc của listing do trường itemOriginDate của API cung cấp."
+      - name: shipping_options_raw
+        description: "Các lựa chọn vận chuyển thô được API trả về dưới dạng chuỗi."
+      - name: categories_raw
+        description: "Danh sách danh mục listing thô từ payload API."
+      - name: legacy_item_id
+        description: "Mã listing dạng legacy do eBay trả về."
         data_tests:
-          - check_between:
-              min_val: 0
-              max_val: 100
+          - not_null:
               config:
-                severity: warn
-      - name: seller_feedback_score
-        data_tests:
-          - check_greater_than_or_equal:
-              value: 0
-              config:
-                severity: warn
-      - name: bid_count
-        data_tests:
-          - check_greater_than_or_equal:
-              value: 0
-              config:
-                severity: warn
+                severity: error
       - name: adult_only
+        description: "Cờ adult-only từ API, chuẩn hóa thành TRUE/FALSE dạng chuỗi khi nhận diện được."
         data_tests:
           - accepted_values:
               values: ['TRUE', 'FALSE', 'true', 'false']
               quote: true
               config:
                 severity: warn
+      - name: seller_feedback_score
+        description: "Điểm phản hồi của người bán; giá trị âm được chặn về 0."
+        data_tests:
+          - check_greater_than_or_equal:
+              value: 0
+              config:
+                severity: warn
+      - name: top_rated_buying_experience
+        description: "Cờ eBay cho biết listing có trải nghiệm mua hàng Top Rated hay không."
+      - name: item_location_country
+        description: "Mã quốc gia nơi listing được đặt."
+      - name: item_location_postal_code
+        description: "Mã bưu chính nơi listing được đặt."
+      - name: listing_marketplace_id
+        description: "Mã marketplace eBay gắn với listing."
+      - name: price_converted_from_value
+        description: "Giá trị trước chuyển đổi tiền tệ do eBay cung cấp, nếu có."
+      - name: price_converted_from_currency
+        description: "Mã tiền tệ trước chuyển đổi do eBay cung cấp, nếu có."
+      - name: item_href
+        description: "Đường dẫn tài nguyên listing do eBay API cung cấp."
+      - name: item_web_url
+        description: "URL trang listing dành cho người dùng."
+      - name: epid
+        description: "Mã định danh sản phẩm eBay (EPID), nếu có."
+      - name: image_url
+        description: "URL ảnh đại diện của listing."
+      - name: thumbnail_images_raw
+        description: "Danh sách ảnh thu nhỏ thô từ payload API."
+      - name: additional_images_raw
+        description: "Danh sách ảnh bổ sung thô từ payload API."
+      - name: leaf_category_ids_raw
+        description: "Danh sách mã danh mục leaf dạng thô từ payload API."
+      - name: item_group_href
+        description: "Đường dẫn nhóm sản phẩm mà listing thuộc về, nếu có."
+      - name: item_group_type
+        description: "Loại nhóm sản phẩm do eBay API cung cấp."
+      - name: available_coupons
+        description: "Cờ cho biết listing có coupon khả dụng hay không."
+      - name: priority_listing
+        description: "Cờ listing ưu tiên do eBay API cung cấp."
+      - name: price_display_condition
+        description: "Điều kiện hiển thị giá do eBay API cung cấp."
+      - name: pickup_options_raw
+        description: "Các lựa chọn nhận hàng trực tiếp thô từ payload API."
+      - name: source_file
+        description: "Đường dẫn file Parquet trên S3 chứa quan sát này."
+      - name: run_id
+        description: "Mã lần chạy pipeline đã nạp quan sát này."
+      - name: loaded_at
+        description: "Thời điểm nạp bản ghi vào Bronze."
+      - name: load_timestamp
+        description: "Timestamp dùng để xếp thứ tự các lần nạp."
+      - name: load_date
+        description: "Ngày phân vùng lấy từ đường dẫn S3; fallback sang ngày load_timestamp."
+        data_tests:
+          - not_null:
+              config:
+                severity: error
 
   - name: ebay_data_cleaned
     description: "Clean Silver listing observations, one row per item and load date."
     columns:
       - name: item_id
+        description: "Mã listing eBay; cùng với load_date tạo grain một quan sát/ngày."
         data_tests:
           - not_null:
               config:
                 severity: error
-      - name: load_date
-        data_tests:
-          - not_null:
-              config:
-                severity: error
+      - name: title
+        description: "Tiêu đề listing do người bán cung cấp."
+      - name: legacy_item_id
+        description: "Mã listing dạng legacy do eBay trả về."
       - name: price_value
+        description: "Giá hiện tại dạng số theo tiền tệ nguồn; model loại giá thiếu hoặc không dương."
         data_tests:
           - check_positive:
               config:
                 severity: error
+      - name: price_currency
+        description: "Mã tiền tệ của price_value."
+      - name: price_converted_from_value
+        description: "Giá trị trước chuyển đổi tiền tệ do eBay cung cấp, nếu có."
+      - name: price_converted_from_currency
+        description: "Mã tiền tệ trước chuyển đổi do eBay cung cấp, nếu có."
+      - name: seller_username
+        description: "Tên tài khoản người bán trên eBay."
+      - name: seller_feedback_percentage
+        description: "Tỷ lệ phản hồi tích cực của người bán, theo phần trăm."
+      - name: seller_feedback_score
+        description: "Điểm phản hồi của người bán; giá trị âm hoặc NULL được chuẩn hóa về 0."
+      - name: top_rated_buying_experience
+        description: "Cờ eBay cho biết listing có trải nghiệm mua hàng Top Rated hay không."
+      - name: condition_text
+        description: "Mô tả tình trạng sản phẩm dạng văn bản."
+      - name: condition_id
+        description: "Mã tình trạng sản phẩm do eBay cung cấp."
+      - name: scraped_category_id
+        description: "Mã danh mục được dùng để quét listing trong lần gọi API."
+      - name: scraped_category_name
+        description: "Tên danh mục được dùng để quét listing trong lần gọi API."
+      - name: leaf_category_ids_raw
+        description: "Danh sách mã danh mục leaf dạng thô từ payload API."
+      - name: categories_raw
+        description: "Danh sách danh mục listing thô từ payload API."
+      - name: buying_options
+        description: "Các hình thức mua hàng thô từ API."
+      - name: bid_count
+        description: "Số lượt đặt giá của listing đấu giá, nếu có."
+      - name: current_bid_price_value
+        description: "Mức giá đặt hiện tại dạng số cho listing đấu giá."
+      - name: current_bid_price_currency
+        description: "Mã tiền tệ của mức giá đấu hiện tại."
+      - name: current_bid_price_converted_from_value
+        description: "Giá đấu ban đầu trước chuyển đổi tiền tệ, nếu có."
+      - name: current_bid_price_converted_from_currency
+        description: "Mã tiền tệ ban đầu của giá đấu trước chuyển đổi."
+      - name: marketing_price_original_price_value
+        description: "Giá gốc trước ưu đãi do eBay trả về."
+      - name: marketing_price_discount_amount_value
+        description: "Số tiền giảm giá do eBay trả về."
+      - name: marketing_price_treatment
+        description: "Loại hoặc cách hiển thị ưu đãi giá theo API eBay."
+      - name: marketing_price_discount_percentage
+        description: "Phần trăm giảm giá đã chuẩn hóa trong khoảng 0–100; NULL được đặt thành 0."
+      - name: expected_clean_price
+        description: "Giá kỳ vọng tính từ giá gốc và phần trăm giảm giá khi đủ điều kiện; nếu không dùng price_value."
+      - name: shipping_options_raw
+        description: "Các lựa chọn vận chuyển thô; NULL hoặc chuỗi rỗng được chuẩn hóa thành []."
+      - name: item_location_country
+        description: "Mã quốc gia nơi listing được đặt."
+      - name: item_location_postal_code
+        description: "Mã bưu chính nơi listing được đặt."
+      - name: pickup_options_raw
+        description: "Các lựa chọn nhận hàng trực tiếp thô từ payload API."
+      - name: is_adult_only
+        description: "Cờ adult-only đã chuẩn hóa thành BOOLEAN; mặc định FALSE nếu không nhận diện được."
+      - name: available_coupons
+        description: "Cờ cho biết listing có coupon khả dụng; NULL được chuẩn hóa thành FALSE."
+      - name: priority_listing
+        description: "Cờ listing ưu tiên; NULL được chuẩn hóa thành FALSE."
+      - name: price_display_condition
+        description: "Điều kiện hiển thị giá do eBay API cung cấp."
+      - name: item_origin_date
+        description: "Ngày gốc của listing do trường itemOriginDate cung cấp."
+      - name: item_creation_date
+        description: "Thời điểm tạo listing do eBay API cung cấp."
+      - name: item_end_date
+        description: "Thời điểm kết thúc listing do eBay API cung cấp, nếu có."
+      - name: source_file
+        description: "Đường dẫn file Parquet trên S3 chứa quan sát này."
+      - name: run_id
+        description: "Mã lần chạy pipeline đã nạp quan sát này."
+      - name: loaded_at
+        description: "Thời điểm nạp bản ghi vào Bronze."
+      - name: load_timestamp
+        description: "Timestamp dùng để xếp thứ tự quan sát khi khử trùng lặp."
+      - name: load_date
+        description: "Ngày của quan sát, lấy từ phân vùng S3 hoặc load_timestamp."
+        data_tests:
+          - not_null:
+              config:
+                severity: error
+      - name: is_present
+        description: "Cờ quan sát có listing thực tế; model cleaned hiện đặt TRUE."
       - name: listing_status
+        description: "Trạng thái suy ra từ item_end_date so với load_date: ACTIVE hoặc ENDED."
         data_tests:
           - accepted_values:
               values: ['ACTIVE', 'ENDED']
               config:
                 severity: error
+      - name: silver_cleansed_at
+        description: "Thời điểm model làm sạch tạo bản ghi Silver."
