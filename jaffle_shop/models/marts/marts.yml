@@ -98,6 +98,14 @@ models:
           expression: "(listing_status = 'NOT_OBSERVED' AND is_present = FALSE) OR (listing_status IN ('ACTIVE', 'ENDED') AND is_present = TRUE)"
           config:
             severity: error
+      - dbt_utils.expression_is_true:
+          expression: "price > 0"
+          config:
+            severity: error
+      - dbt_utils.expression_is_true:
+          expression: "discount_pct IS NULL OR discount_pct BETWEEN 0 AND 100"
+          config:
+            severity: error
     columns:
       - name: listing_key
         description: "Khóa HASH từ item_id và dbt_valid_from, duy nhất cho mỗi phiên bản listing."
@@ -166,19 +174,10 @@ models:
           - not_null:
               config:
                 severity: error
-          - dbt_utils.expression_is_true:
-              expression: "price > 0"
-              config:
-                severity: error
       - name: original_price
         description: "Giá gốc trước ưu đãi theo tiền tệ nguồn; fact hiện không lưu mã tiền tệ."
       - name: discount_pct
         description: "Phần trăm giảm giá của listing."
-        data_tests:
-          - dbt_utils.expression_is_true:
-              expression: "discount_pct IS NULL OR discount_pct BETWEEN 0 AND 100"
-              config:
-                severity: error
       - name: listing_status
         description: "ACTIVE, ENDED hoặc NOT_OBSERVED; NOT_OBSERVED biểu thị listing vắng trong lần quan sát."
         data_tests:
