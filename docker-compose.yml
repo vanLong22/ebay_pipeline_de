@@ -2,7 +2,7 @@ x-airflow-common-env: &airflow-common-env
   AIRFLOW__CORE__EXECUTOR: LocalExecutor
   AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow_db
   AIRFLOW__CORE__LOAD_EXAMPLES: "False"
-  AIRFLOW__WEBSERVER__SECRET_KEY: "9a8b7c6d5e4f3g2h1i0j9k8l7m6n5o5p"
+  AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW__WEBSERVER__SECRET_KEY}
 
 services:
   postgres:
