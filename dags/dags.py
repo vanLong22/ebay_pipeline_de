@@ -38,7 +38,7 @@ default_args = {
     "owner": "ebay_data_engineer",
     "depends_on_past": False,
     "email_on_failure": True,
-    "email": ["longle18704@gmail.com"],
+    "email": [os.getenv("ALERT_EMAIL")],
     "email_on_retry": False,
     "retries": 1,
     "retry_delay": timedelta(minutes=2),

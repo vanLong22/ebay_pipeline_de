@@ -7,8 +7,8 @@ Portfolio data engineering project: eBay listings pipeline. This is an EXISTING 
 - Load into Snowflake Bronze
 - dbt Silver and Gold (star schema)
 - ~20 data-quality checks written to a results table
-- dbt tests (Silver 10 pass / 3 warn, Gold 16 pass), run in dev only
-- Airflow DAG (3 tasks, daily, retry 1, email on failure)
+- dbt tests 
+- Airflow DAG
 - EC2 + Docker, Power BI with scheduled refresh
 
 

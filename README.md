@@ -14,8 +14,7 @@
 6. [Công nghệ sử dụng](#6-công-nghệ-sử-dụng)
 7. [Cấu trúc repository](#7-cấu-trúc-repository)
 8. [Cài đặt và chạy](#8-cài-đặt-và-chạy)
-9. [Runbook vận hành](./docs/RUNBOOK.md)
-10. [Data Catalog](./docs/DATA_CATALOG.md)
+9. [Data Catalog](./docs/DATA_CATALOG.md)
 
 
 ---
@@ -239,11 +238,8 @@ ddd/
 │   ├── dbt_project.yml
 │   ├── packages.yml
 │   └── profiles.yml
-├── plugins/
 ├── snowflake
 ├── tests
-├── .env                            
-├── airflow_settings.yaml
 ├── docker-compose.yml
 ├── Dockerfile
 ├── packages.txt
@@ -261,8 +257,9 @@ ddd/
 | `models/intermediate/` | Bóc tách JSON lồng nhau |
 | `models/marts/` | Fact và dimension cho BI |
 | `macros/generate_schema_name.sql` | Quyết định tên schema thực tế (`SILVER`, `GOLD`) |
-| `docs/RUNBOOK.md` | Triệu chứng, nguyên nhân và cách xử lý lỗi pipeline thường gặp |
 | `docs/DATA_CATALOG.md` | Ý nghĩa nghiệp vụ, grain và quy ước sử dụng các dataset chính |
+| `docs/AI_USAGE.md` | Nguyên tắc và quy trình sử dụng AI an toàn, có kiểm chứng |
+| `docs/AI_USAGE_LOG.md` | Nhật ký phần AI hỗ trợ, chỉnh sửa và kết quả kiểm tra |
 
 ---
 
@@ -336,7 +333,7 @@ Thiết lập thủ công trước khi bật workflow:
 
 ### 8.6. Snowflake cost control setup
 
-SQL trong `snowflake/phase4_cost_control.sql` tạo resource monitor cho `COMPUTE_WH` với quota 70 credits/tháng và notify tại 75%/90%, đặt auto-suspend 60 giây, tạo `ops.cost_daily` và task chạy 06:00 UTC. Task upsert bốn ngày đã hoàn tất gần nhất mỗi ngày để cập nhật metering có thể tới trễ.
+SQL trong `snowflake/cost_control.sql` tạo resource monitor cho `COMPUTE_WH` với quota 70 credits/tháng và notify tại 75%/90%, đặt auto-suspend 60 giây, tạo `ops.cost_daily` và task chạy 06:00 UTC. Task upsert bốn ngày đã hoàn tất gần nhất mỗi ngày để cập nhật metering có thể tới trễ.
 
 Trước khi chạy SQL:
 
