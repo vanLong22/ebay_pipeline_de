@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 
+from pathlib import Path
 from airflow import DAG
 from airflow.models.param import Param
 from airflow.operators.python import PythonOperator
@@ -34,11 +35,12 @@ DBT_SELECTOR_SILVER = [
 ]
 DBT_SELECTOR_GOLD = ["marts"]
 
+alert_email = (os.getenv("ALERT_EMAIL") or "").strip()
 default_args = {
     "owner": "ebay_data_engineer",
     "depends_on_past": False,
-    "email_on_failure": True,
-    "email": [os.getenv("ALERT_EMAIL")],
+    "email_on_failure": bool(alert_email),
+    "email": [alert_email] if alert_email else [],
     "email_on_retry": False,
     "retries": 1,
     "retry_delay": timedelta(minutes=2),
@@ -84,9 +86,37 @@ def _vars_json(kwargs):
         }
     )
 
+def _get_snowflake_connection():
+    private_key_path = (os.getenv("SNOWFLAKE_PRIVATE_KEY_PATH") or "").strip()
+    private_key_pem = (os.getenv("SNOWFLAKE_PRIVATE_KEY") or "").strip()
+    hook = SnowflakeHook(snowflake_conn_id="snowflake_default")
+    if private_key_path or private_key_pem:
+        from cryptography.hazmat.primitives import serialization
+        import snowflake.connector
+
+        if private_key_path:
+            pem_bytes = Path(private_key_path).read_bytes()
+        else:
+            pem_bytes = private_key_pem.replace("\\n", "\n").encode("utf-8")
+        passphrase = os.getenv("SNOWFLAKE_PRIVATE_KEY_PASSPHRASE")
+        private_key = serialization.load_pem_private_key(
+            pem_bytes,
+            password=passphrase.encode("utf-8") if passphrase else None,
+        )
+        der_bytes = private_key.private_bytes(
+            encoding=serialization.Encoding.DER,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+        conn_params = hook._get_conn_params()
+        conn_params["private_key"] = der_bytes
+        conn_params.pop("password", None)
+        return snowflake.connector.connect(**conn_params)
+    return hook.get_conn()
+
 
 def _record_pipeline_start(run_id, run_date):
-    connection = SnowflakeHook(snowflake_conn_id="snowflake_default").get_conn()
+    connection = _get_snowflake_connection()
     cursor = connection.cursor()
     try:
         cursor.execute(
