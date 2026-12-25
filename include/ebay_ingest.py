@@ -92,7 +92,14 @@ def get_all_top_categories(token):
     return []
 
 
-def scrape_all_ebay_categories():
+def scrape_all_ebay_categories(
+    *,
+    item_start_date_range=None,
+    category_refresh_days=None,
+    category_refresh_slot=None,
+    allow_empty=False,
+    fail_on_incomplete=False,
+):
     """
     Duyệt qua các danh mục chính, cào dữ liệu sản phẩm từ eBay Browse API
     kết hợp ghi log toàn bộ tiến trình và cơ chế xử lý lỗi ngoại lệ.
@@ -106,10 +113,30 @@ def scrape_all_ebay_categories():
     if not categories:
         raise ValueError("eBay Taxonomy API returned no categories.")
 
+    if item_start_date_range is not None:
+        if len(item_start_date_range) != 2:
+            raise ValueError("item_start_date_range must contain start and end timestamps.")
+        start_timestamp, end_timestamp = item_start_date_range
+        if start_timestamp > end_timestamp:
+            raise ValueError("item_start_date_range start must precede its end.")
+
+    if category_refresh_days is not None:
+        if category_refresh_days < 1:
+            raise ValueError("category_refresh_days must be at least 1.")
+        if category_refresh_slot is None or not 0 <= category_refresh_slot < category_refresh_days:
+            raise ValueError("category_refresh_slot must be within the refresh cycle.")
+        categories = sorted(categories, key=lambda category: int(category["id"]))
+        categories = [
+            category
+            for index, category in enumerate(categories)
+            if index % category_refresh_days == category_refresh_slot
+        ]
+
     logger.info(f"=== BẮT ĐẦU CÀO DỮ LIỆU CHO {len(categories)} DANH MỤC ===")
 
     all_raw_items = []
     seen_item_keys = set()
+    incomplete_categories = []
 
     for cat in categories:
         cat_id = cat["id"]
@@ -118,7 +145,8 @@ def scrape_all_ebay_categories():
 
         offset = 0
         limit = 100
-        max_safe_offset = 5000  
+        max_safe_offset = 10000
+        reported_total = None
 
         while offset < max_safe_offset:
             headers = {"Authorization": f"Bearer {token}"}
@@ -127,6 +155,14 @@ def scrape_all_ebay_categories():
                 "limit": limit,
                 "offset": offset,
             }
+            if item_start_date_range is not None:
+                start_timestamp, end_timestamp = item_start_date_range
+                params["filter"] = (
+                    "itemStartDate:[{}..{}]".format(
+                        start_timestamp,
+                        end_timestamp,
+                    )
+                )
             retry_count = 0
 
             while True:
@@ -201,9 +237,29 @@ def scrape_all_ebay_categories():
 
             data = res.json()
             if not isinstance(data, dict) or "itemSummaries" not in data:
-                raise ValueError(
-                    f"Missing itemSummaries in response for category {cat_id} "
-                    f"at offset {offset}."
+                response_keys = sorted(data) if isinstance(data, dict) else []
+                logger.warning(
+                    "Incomplete eBay pagination for category %s at offset %s: "
+                    "response has no itemSummaries (keys=%s). Stopping this category.",
+                    cat_id,
+                    offset,
+                    response_keys,
+                )
+                incomplete_categories.append(
+                    (cat_id, offset, "missing_item_summaries")
+                )
+                break
+
+            raw_total = data.get("total")
+            try:
+                reported_total = int(raw_total) if raw_total is not None else None
+            except (TypeError, ValueError):
+                reported_total = None
+                logger.warning(
+                    "Invalid eBay total value for category %s at offset %s: %r",
+                    cat_id,
+                    offset,
+                    raw_total,
                 )
             items = data["itemSummaries"]
             if not isinstance(items, list):
@@ -224,21 +280,52 @@ def scrape_all_ebay_categories():
                     raise ValueError("Each itemSummary must have a non-empty string itemId.")
                 item_key = (item_id, cat_id)
                 if item_key in seen_item_keys:
-                    raise ValueError(
-                        f"Duplicate item key in extraction: itemId={item_id}, "
-                        f"category_id={cat_id}."
+                    logger.warning(
+                        "Skipping duplicate item in category %s at offset %s: itemId=%s",
+                        cat_id,
+                        offset,
+                        item_id,
                     )
+                    continue
                 seen_item_keys.add(item_key)
                 item["scraped_category_id"] = cat_id
                 item["scraped_category_name"] = cat_name
                 item["scraped_at"] = datetime.now().isoformat()
                 all_raw_items.append(item)
 
+            next_offset = offset + len(items)
+            if reported_total is not None and next_offset >= reported_total:
+                break
             offset += limit
             time.sleep(0.3)
 
+        if offset >= max_safe_offset and (
+            reported_total is None or reported_total > max_safe_offset
+        ):
+            logger.warning(
+                "Pagination safety limit reached for category %s at offset %s; "
+                "the category may be incomplete (reported_total=%s).",
+                cat_id,
+                offset,
+                reported_total,
+            )
+            incomplete_categories.append((cat_id, offset, "offset_limit"))
+
     logger.info(f"Hoàn tất quá trình cào. Tổng số lượng bản ghi thu về: {len(all_raw_items)}")
+    if incomplete_categories:
+        logger.warning(
+            "eBay extraction completed with incomplete categories: %s",
+            incomplete_categories,
+        )
+        if fail_on_incomplete:
+            raise RuntimeError(
+                "eBay full reconciliation was incomplete: {}".format(
+                    incomplete_categories
+                )
+            )
     if not all_raw_items:
+        if allow_empty:
+            return []
         raise ValueError("eBay extraction returned no listing records.")
     return all_raw_items
 

@@ -64,6 +64,7 @@ services:
       - ./logs:/opt/airflow/logs
       - ./plugins:/opt/airflow/plugins
       - ./jaffle_shop:/opt/airflow/jaffle_shop
+      - ./keys:/opt/airflow/keys:ro
     ports:
       - "8085:8080"
     # Tự động chạy migrate database trước rồi mới bật webserver lên
@@ -92,6 +93,7 @@ services:
       - ./logs:/opt/airflow/logs
       - ./plugins:/opt/airflow/plugins
       - ./jaffle_shop:/opt/airflow/jaffle_shop
+      - ./keys:/opt/airflow/keys:ro
     command: airflow scheduler
     networks:
       - data-network

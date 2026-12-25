@@ -83,6 +83,10 @@ missing_observations AS (
     LEFT JOIN current_observations AS curr
         ON previous_row.item_id = curr.item_id
     WHERE curr.item_id IS NULL
+    {% if var("full_reconciliation", false) %}
+    {% else %}
+      AND 1 = 0
+    {% endif %}
 ),
 snapshot_source AS (
     SELECT * FROM current_observations
