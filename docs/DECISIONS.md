@@ -38,7 +38,7 @@
 
 ## Alerts
 
-- **Decision:** Send Slack alerts for pipeline failures, source freshness/row-count drops, and daily warehouse credits above 2. Trigger the row-count alert only when Bronze rows for the selected end date are more than 25% below the preceding date. Read the webhook and thresholds from environment variables, with `SLACK_WEBHOOK_URL`, `ROW_COUNT_DROP_THRESHOLD_PERCENT`, and `DAILY_CREDITS_THRESHOLD` names.
+- **Decision:** Send Slack alerts for pipeline failures, source freshness breaches, and daily warehouse credits above 2. Disable cross-day Bronze row-count-drop alerts for incremental partitions because each daily partition contains a different category slice and is not comparable to the preceding date. Read the webhook and thresholds from environment variables, with `SLACK_WEBHOOK_URL` and `DAILY_CREDITS_THRESHOLD` names.
 - **Reason:** The thresholds and Slack delivery were selected for Phase 3; freshness breaches reuse the source freshness results already persisted to `ops.dq_results`. Credit totals come from `SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY` for the configured Snowflake warehouse.
 - **Trade-off:** The Airflow Snowflake role needs access to `SNOWFLAKE.ACCOUNT_USAGE`; usage data can lag, so the daily credit total is the available total at notification time. An additive `ops.alert_deliveries` table deduplicates each alert type per run; once an attempt is recorded, a task retry will not resend it, even if Slack did not acknowledge the first attempt.
 
@@ -57,3 +57,9 @@
 - **Decision:** Normalize discount percentages to the inclusive 0–100 range, canonicalize recognized adult-flag values to `TRUE`/`FALSE`, and floor negative seller feedback scores to zero in `stg_ebay_raw`.
 - **Reason:** These were the three selected warning outcomes; the cleaned Silver model already applied equivalent transformations for these fields, so applying them in typed staging makes the tested Silver values consistent.
 - **Trade-off:** Boundary clipping and flooring hide the anomalous value from Silver consumers, while Bronze retains the source record. Unrecognized adult-flag values remain unchanged and continue to be surfaced by the accepted-values warning. Snowflake execution is still required to confirm actual source rows pass.
+
+## Browse API incremental extraction without Feed Beta access
+
+- **Decision:** On normal daily runs, search all top-level categories for listings whose `itemStartDate` falls in the run date, and fully refresh one deterministic category slice per day. The default refresh cycle is seven days and can be changed with `EBAY_CATEGORY_REFRESH_DAYS`. The DAG runs a full reconciliation on day 1 of each month by default; `EBAY_FULL_RECONCILIATION_DAY_OF_MONTH` changes the day (1–28), and a manual Airflow run can set `full_reconciliation=true` to force a full scan.
+- **Reason:** Feed Beta access is unavailable and the existing sequential full scan takes about 14 hours. Browse Search supports an item start-date filter, which captures newly listed items, while rotating full category scans refresh the known market over several daily runs.
+- **Trade-off:** Browse Search does not provide a general changed-since filter. Existing listing price/status changes are observed when their category slice is refreshed, up to one refresh cycle later. Partial daily observations must not create `NOT_OBSERVED` tombstones; those are emitted only by a successful full reconciliation. A monthly full reconciliation can still take about 14 hours and fails if any category scan is incomplete.

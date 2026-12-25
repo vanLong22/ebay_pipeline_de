@@ -1,5 +1,6 @@
 .git
 .env
+keys/
 logs/
 .DS_Store
 airflow_settings.yaml

@@ -102,15 +102,20 @@ def test_missing_or_wrong_type_page_field_is_rejected(monkeypatch, payload):
         ebay_ingest.scrape_all_ebay_categories()
 
 
-def test_duplicate_item_key_within_extraction_is_rejected(monkeypatch):
+def test_duplicate_item_key_within_extraction_is_skipped(monkeypatch):
     duplicate = {"itemId": "v1|123456789|0"}
     setup_api_mocks(
         monkeypatch,
-        [response_with_items([duplicate.copy(), duplicate.copy()])],
+        [
+            response_with_items([duplicate.copy(), duplicate.copy()]),
+            response_with_items([]),
+        ],
     )
 
-    with pytest.raises(ValueError, match="Duplicate item key"):
-        ebay_ingest.scrape_all_ebay_categories()
+    items = ebay_ingest.scrape_all_ebay_categories()
+
+    assert len(items) == 1
+    assert items[0]["itemId"] == duplicate["itemId"]
 
 
 def test_same_item_in_different_categories_is_allowed(monkeypatch):
@@ -138,20 +143,21 @@ def test_same_item_in_different_categories_is_allowed(monkeypatch):
     assert len(requested_search) == 4
 
 
-def test_duplicate_item_key_on_later_page_is_rejected(monkeypatch):
+def test_duplicate_item_key_on_later_page_is_skipped(monkeypatch):
     fixture_page = read_fixture("ebay_search_response.json")
     requested_search = setup_api_mocks(
         monkeypatch,
         [
             FakeResponse(200, fixture_page),
             FakeResponse(200, fixture_page),
+            response_with_items([]),
         ],
     )
 
-    with pytest.raises(ValueError, match="Duplicate item key"):
-        ebay_ingest.scrape_all_ebay_categories()
+    items = ebay_ingest.scrape_all_ebay_categories()
 
-    assert len(requested_search) == 2
+    assert len(items) == 1
+    assert len(requested_search) == 3
 
 
 def test_401_refreshes_token_before_retrying(monkeypatch):

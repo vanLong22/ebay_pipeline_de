@@ -25,7 +25,11 @@ def build_alert_events(
         )
 
     quality_details = []
-    if previous_row_count > 0:
+    if (
+        current_row_count is not None
+        and previous_row_count is not None
+        and previous_row_count > 0
+    ):
         drop_percent = (
             (previous_row_count - current_row_count) / previous_row_count
         ) * 100

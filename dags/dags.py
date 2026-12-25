@@ -74,6 +74,19 @@ def _date_range(start_date, end_date):
         current += timedelta(days=1)
 
 
+def _is_full_reconciliation(kwargs):
+    params = kwargs.get("params") or {}
+    if bool(params.get("full_reconciliation", False)):
+        return True
+    configured_day = (os.getenv("EBAY_FULL_RECONCILIATION_DAY_OF_MONTH") or "1").strip()
+    if not configured_day:
+        return False
+    day_of_month = int(configured_day)
+    if not 1 <= day_of_month <= 28:
+        raise ValueError("EBAY_FULL_RECONCILIATION_DAY_OF_MONTH must be from 1 to 28.")
+    return date.fromisoformat(kwargs["ds"]).day == day_of_month
+
+
 def _vars_json(kwargs):
     start_date, end_date, _ = _run_window(kwargs)
     return json.dumps(
@@ -83,6 +96,7 @@ def _vars_json(kwargs):
             "start_date": start_date.isoformat(),
             "end_date": end_date.isoformat(),
             "lookback_days": LOOKBACK_DAYS,
+            "full_reconciliation": _is_full_reconciliation(kwargs),
         }
     )
 
@@ -108,9 +122,47 @@ def _get_snowflake_connection():
             format=serialization.PrivateFormat.PKCS8,
             encryption_algorithm=serialization.NoEncryption(),
         )
-        conn_params = hook._get_conn_params()
+        airflow_connection = hook.get_connection("snowflake_default")
+        extras = airflow_connection.extra_dejson or {}
+        connector_keys = {
+            "account",
+            "region",
+            "warehouse",
+            "database",
+            "schema",
+            "role",
+            "authenticator",
+            "session_parameters",
+            "application",
+            "client_session_keep_alive",
+            "login_timeout",
+            "network_timeout",
+            "socket_timeout",
+            "retry_timeout",
+            "ocsp_fail_open",
+            "insecure_mode",
+            "validate_default_parameters",
+            "paramstyle",
+            "timezone",
+            "client_request_mfa_token",
+            "client_store_temporary_credential",
+            "proxy_host",
+            "proxy_port",
+            "proxy_user",
+            "proxy_password",
+        }
+        conn_params = {
+            key: value
+            for key, value in extras.items()
+            if key in connector_keys and value is not None
+        }
+        conn_params["account"] = conn_params.get("account") or airflow_connection.host
+        conn_params["user"] = airflow_connection.login
+        if not conn_params.get("database") and airflow_connection.schema:
+            conn_params["database"] = airflow_connection.schema
+        if not conn_params.get("schema"):
+            conn_params.pop("schema", None)
         conn_params["private_key"] = der_bytes
-        conn_params.pop("password", None)
         return snowflake.connector.connect(**conn_params)
     return hook.get_conn()
 
@@ -161,7 +213,7 @@ def _update_run_counts(run_id, rows_extracted=None, rows_loaded=None):
     if not assignments:
         return
 
-    connection = SnowflakeHook(snowflake_conn_id="snowflake_default").get_conn()
+    connection = _get_snowflake_connection()
     cursor = connection.cursor()
     try:
         cursor.execute(
@@ -190,7 +242,62 @@ def run_ebay_pipeline(**kwargs):
         return None
 
     execution_date = date.fromisoformat(kwargs["ds"])
-    raw_data = scrape_all_ebay_categories()
+    full_reconciliation = _is_full_reconciliation(kwargs)
+    if full_reconciliation:
+        logger.info("Running a full eBay category reconciliation for %s.", execution_date)
+        raw_data = scrape_all_ebay_categories(
+            fail_on_incomplete=True,
+        )
+    else:
+        refresh_days = int(os.getenv("EBAY_CATEGORY_REFRESH_DAYS", "7"))
+        if refresh_days < 1:
+            raise ValueError("EBAY_CATEGORY_REFRESH_DAYS must be at least 1.")
+        start_timestamp = datetime.combine(
+            execution_date,
+            datetime.min.time(),
+        ).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        end_timestamp = datetime.combine(
+            execution_date + timedelta(days=1),
+            datetime.min.time(),
+        ) - timedelta(milliseconds=1)
+        item_start_date_range = (
+            start_timestamp,
+            end_timestamp.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z",
+        )
+        first_refresh_slot = execution_date.toordinal() % refresh_days
+        new_items = scrape_all_ebay_categories(
+            item_start_date_range=item_start_date_range,
+            allow_empty=True,
+        )
+        refreshed_items = []
+        refresh_slot = first_refresh_slot
+        for slot_offset in range(refresh_days):
+            refresh_slot = (first_refresh_slot + slot_offset) % refresh_days
+            refreshed_items = scrape_all_ebay_categories(
+                category_refresh_days=refresh_days,
+                category_refresh_slot=refresh_slot,
+                allow_empty=True,
+            )
+            if refreshed_items:
+                break
+        rows_by_key = {}
+        for item in new_items + refreshed_items:
+            rows_by_key[(item["itemId"], item["scraped_category_id"])] = item
+        raw_data = list(rows_by_key.values())
+        logger.info(
+            "Incremental Browse extraction: new_items=%s refreshed_items=%s "
+            "refresh_slot=%s/%s total_rows=%s",
+            len(new_items),
+            len(refreshed_items),
+            refresh_slot + 1,
+            refresh_days,
+            len(raw_data),
+        )
+        if not raw_data:
+            raise RuntimeError(
+                "Incremental extraction returned no new listings or category observations."
+            )
+
     source_file = upload_parquet_partitioned_to_s3(
         raw_data,
         target_date=datetime.combine(execution_date, datetime.min.time()),
@@ -230,8 +337,7 @@ def load_bronze_and_audit(**kwargs):
     if not files:
         raise RuntimeError("No S3 files were selected for the requested date range.")
 
-    hook = SnowflakeHook(snowflake_conn_id="snowflake_default")
-    connection = hook.get_conn()
+    connection = _get_snowflake_connection()
     cursor = connection.cursor()
     total_rows_loaded = 0
     transaction_started = False
@@ -445,7 +551,7 @@ def source_check(**kwargs):
         ]
     persist_dq_results(kwargs["run_id"], freshness_rows)
 
-    connection = SnowflakeHook(snowflake_conn_id="snowflake_default").get_conn()
+    connection = _get_snowflake_connection()
     cursor = connection.cursor()
     try:
         cursor.execute(
@@ -496,7 +602,7 @@ def source_check(**kwargs):
 def persist_dq_results(run_id, results):
     if not results:
         return
-    connection = SnowflakeHook(snowflake_conn_id="snowflake_default").get_conn()
+    connection = _get_snowflake_connection()
     cursor = connection.cursor()
     try:
         for result in results:
@@ -640,7 +746,7 @@ def _snapshot_state():
     if not re.fullmatch(r"[A-Za-z0-9_$]+", schema):
         raise ValueError("SNOWFLAKE_SCHEMA must be a simple Snowflake identifier.")
 
-    connection = SnowflakeHook(snowflake_conn_id="snowflake_default").get_conn()
+    connection = _get_snowflake_connection()
     cursor = connection.cursor()
     try:
         cursor.execute(
@@ -698,14 +804,6 @@ def _configured_float(name, default):
     if value < 0:
         raise ValueError("{} must not be negative.".format(name))
     return value
-
-
-def _source_partition_pattern(partition_date):
-    return "%year={}/month={}/day={}/%".format(
-        partition_date.strftime("%Y"),
-        partition_date.strftime("%m"),
-        partition_date.strftime("%d"),
-    )
 
 
 def _log_url_for_task(task_instances, task_id):
@@ -789,13 +887,7 @@ def notify(**kwargs):
     final_status = "FAILED" if failed_tasks else "SUCCESS"
     run_id = kwargs["run_id"]
     dag_id = dag_run.dag_id
-    _, end_date, _ = _run_window(kwargs)
-    previous_date = end_date - timedelta(days=1)
     logical_date = date.fromisoformat(kwargs["ds"])
-    row_drop_threshold = _configured_float(
-        "ROW_COUNT_DROP_THRESHOLD_PERCENT",
-        25,
-    )
     daily_credits_threshold = _configured_float(
         "DAILY_CREDITS_THRESHOLD",
         2,
@@ -804,27 +896,11 @@ def notify(**kwargs):
     if not warehouse_name:
         raise RuntimeError("SNOWFLAKE_WAREHOUSE is required for daily cost alerts.")
 
-    connection = SnowflakeHook(snowflake_conn_id="snowflake_default").get_conn()
+    connection = _get_snowflake_connection()
     cursor = connection.cursor()
     try:
-        cursor.execute(
-            """
-            SELECT COUNT(*)
-            FROM EBAY_DB.BRONZE.RAW_EBAY_LISTINGS
-            WHERE SOURCE_FILE LIKE %s
-            """,
-            (_source_partition_pattern(end_date),),
-        )
-        current_row_count = int(cursor.fetchone()[0])
-        cursor.execute(
-            """
-            SELECT COUNT(*)
-            FROM EBAY_DB.BRONZE.RAW_EBAY_LISTINGS
-            WHERE SOURCE_FILE LIKE %s
-            """,
-            (_source_partition_pattern(previous_date),),
-        )
-        previous_row_count = int(cursor.fetchone()[0])
+        current_row_count = None
+        previous_row_count = None
         cursor.execute(
             """
             SELECT TEST_NAME, STATUS, MESSAGE
@@ -884,7 +960,7 @@ def notify(**kwargs):
             previous_row_count=previous_row_count,
             freshness_breaches=freshness_breaches,
             daily_credits=daily_credits,
-            row_drop_threshold_percent=row_drop_threshold,
+            row_drop_threshold_percent=25,
             daily_credits_threshold=daily_credits_threshold,
         )
         webhook_url = os.environ.get("SLACK_WEBHOOK_URL")
@@ -990,6 +1066,11 @@ with DAG(
     params={
         "start_date": Param("", type="string", description="Optional inclusive S3/dbt start date (YYYY-MM-DD)."),
         "end_date": Param("", type="string", description="Optional inclusive S3/dbt end date (YYYY-MM-DD)."),
+        "full_reconciliation": Param(
+            False,
+            type="boolean",
+            description="Scan every top-level eBay category and reconcile missing listings.",
+        ),
     },
     max_active_runs=1,
     tags=["ebay", "bronze", "silver", "gold", "dbt"],

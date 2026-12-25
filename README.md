@@ -290,9 +290,12 @@ Cấu hình kết nối Snowflake cho dbt trong `jaffle_shop/profiles.yml` (targ
 Để bật cảnh báo Slack, cấu hình các biến môi trường cho Airflow (không commit webhook):
 
 - `SLACK_WEBHOOK_URL`: Slack incoming webhook.
-- `ROW_COUNT_DROP_THRESHOLD_PERCENT`: ngưỡng giảm row count so với partition ngày trước, mặc định `25`.
 - `DAILY_CREDITS_THRESHOLD`: ngưỡng credits của `SNOWFLAKE_WAREHOUSE`, mặc định `2`.
 - `SNOWFLAKE_WAREHOUSE`: warehouse được tính trong daily credits.
+- `EBAY_CATEGORY_REFRESH_DAYS`: số ngày chia vòng quét lại danh mục, mặc định `7`.
+- `EBAY_FULL_RECONCILIATION_DAY_OF_MONTH`: ngày trong tháng chạy đối soát toàn bộ danh mục, mặc định `1` (chọn từ `1` đến `28`).
+
+Lượt chạy hằng ngày lấy listing mới theo `itemStartDate` và quét đầy đủ một lát danh mục theo vòng. Vì vậy listing cũ thay đổi giá/trạng thái sẽ được quan sát khi danh mục của nó được quét lại, tối đa sau một vòng. Có thể bật `full_reconciliation=true` khi chạy thủ công để quét toàn bộ danh mục; lượt này có thể chạy lâu và chỉ ghi nhận listing biến mất nếu toàn bộ phân trang hoàn tất.
 
 Role Snowflake của Airflow cần quyền đọc `SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY` và các bảng `EBAY_DB.OPS`. Chạy DDL trong `jaffle_shop/macros/ops_audit.sql` trước khi bật notify mới; view `ACCOUNT_USAGE` có độ trễ nên credits thể hiện số liệu sẵn có tại thời điểm notify.
 
